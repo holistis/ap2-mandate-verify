@@ -116,6 +116,18 @@ this project's own verification rules).
   published fixtures exercise it; `evaluateAgentRecurrence` and its tests
   in `test/constraints.test.mjs` are this project's own coverage for it,
   not a claim that the fixtures proved it.
+- **A receipt's `status: Success` is trusted for the whole amount, because
+  the receipt has nowhere to say otherwise.** AP2's `payment_receipt.json`
+  schema carries no amount or currency field, only `status`, `iss`, `iat`,
+  `reference`, `payment_id` and two confirmation IDs. This verifier takes
+  the executed amount entirely from the mandate chain's own
+  `payment_amount`; a processor that settled a different amount, honestly
+  or not, has no field in the receipt to say so, and this verifier has no
+  code path that would read one if it existed. `test/receipt-amount-gap.test.mjs`
+  demonstrates this both empirically (across every receipt this repository
+  ships) and constructively (a receipt that discloses a different settled
+  amount changes nothing). The same gap is named, for AMEP's own AP2
+  profile, in AMEP's own `LIMITS.md`, under "Outside AMEP".
 - **Divergences from AMEP are not a ranking.** Where the two columns differ
   it is because they answer different questions or use different words for
   the same fact, stated above; neither column is being called wrong here.
