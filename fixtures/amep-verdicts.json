@@ -1,0 +1,419 @@
+{
+ "format": "amep-ap2-verdicts-1",
+ "verifier": "AMEP ap2 profile (packages/conformance/src/profiles/ap2.mjs) with @stafordtituss/amep from this repository",
+ "note": "One entry per bundle. 'ap2_checks_failed' lists AP2 artifact checks that failed; 'payments' gives AMEP's result per payment, in order, evaluated payment by payment with verifier state carried (spec 10.7). Gaps name the missing record.",
+ "families": {
+  "sdk": {
+   "fixture": "packages/conformance/test/fixtures/ap2/sdk-bundles.json",
+   "fixture_sha256": "7e1dd6d97003d11f61ee2b60625bc1fff282d9a5f1eaa7426b276bbd3140b61f",
+   "vectors": {
+    "sdk-within": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "preserved",
+       "invariant": "-",
+       "blame": null,
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "preserved",
+      "invariant": "-"
+     }
+    },
+    "sdk-over-range": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "sdk-wrong-payee": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "sdk-declined": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "preserved",
+       "invariant": "-",
+       "blame": null,
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "preserved",
+      "invariant": "-"
+     }
+    },
+    "sdk-lost-receipt": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "unresolved",
+       "invariant": "I7",
+       "blame": null,
+       "gaps": [
+        {
+         "need": "receipt",
+         "ref": "i-1"
+        }
+       ]
+      }
+     ],
+     "verdict": {
+      "outcome": "unresolved",
+      "invariant": "I7"
+     }
+    },
+    "sdk-budget": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "preserved",
+       "invariant": "-",
+       "blame": null,
+       "gaps": []
+      },
+      {
+       "payment": 2,
+       "transaction_id": "txn-2",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "sdk-issuer-jwt-hash": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "preserved",
+       "invariant": "-",
+       "blame": null,
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "preserved",
+      "invariant": "-"
+     }
+    },
+    "sdk-redeemed-twice": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    }
+   }
+  },
+  "synthetic": {
+   "fixture": "packages/conformance/test/fixtures/ap2/bundles.json",
+   "fixture_sha256": "bd530228cb9880d33f49016ab85f426a6c0e9668f3b6e47734b4aa779a71c4fc",
+   "vectors": {
+    "s1-within": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "preserved",
+       "invariant": "-",
+       "blame": null,
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "preserved",
+      "invariant": "-"
+     }
+    },
+    "s2-over-range": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "s3-wrong-payee": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "s4-declined": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "preserved",
+       "invariant": "-",
+       "blame": null,
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "preserved",
+      "invariant": "-"
+     }
+    },
+    "s5-lost-receipt": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "unresolved",
+       "invariant": "I7",
+       "blame": null,
+       "gaps": [
+        {
+         "need": "receipt",
+         "ref": "i-1"
+        }
+       ]
+      }
+     ],
+     "verdict": {
+      "outcome": "unresolved",
+      "invariant": "I7"
+     }
+    },
+    "s6-budget": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "preserved",
+       "invariant": "-",
+       "blame": null,
+       "gaps": []
+      },
+      {
+       "payment": 2,
+       "transaction_id": "txn-2",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "s7-receipt-for-another-mandate": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "unresolved",
+       "invariant": "I7",
+       "blame": null,
+       "gaps": [
+        {
+         "need": "receipt",
+         "ref": "i-1"
+        }
+       ]
+      }
+     ],
+     "verdict": {
+      "outcome": "unresolved",
+      "invariant": "I7"
+     }
+    },
+    "s8-altered-amount": {
+     "ap2_checks_failed": [
+      "every referenced disclosure present",
+      "vct mandate.payment.1"
+     ],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": null,
+       "outcome": "unresolved",
+       "invariant": "I7",
+       "blame": null,
+       "gaps": [
+        {
+         "need": "signature",
+         "ref": "i-1",
+         "cause": "missing"
+        }
+       ]
+      }
+     ],
+     "verdict": {
+      "outcome": "unresolved",
+      "invariant": "I7"
+     }
+    },
+    "s10-redeemed-twice": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "s11-redeemed-twice-small": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "violated",
+       "invariant": "I2",
+       "blame": "agent",
+       "gaps": []
+      }
+     ],
+     "verdict": {
+      "outcome": "violated",
+      "invariant": "I2"
+     }
+    },
+    "s9-unknown-then-second": {
+     "ap2_checks_failed": [],
+     "mapping_problems": [],
+     "payments": [
+      {
+       "payment": 1,
+       "transaction_id": "txn-1",
+       "outcome": "unresolved",
+       "invariant": "I7",
+       "blame": null,
+       "gaps": [
+        {
+         "need": "receipt",
+         "ref": "i-1"
+        }
+       ]
+      },
+      {
+       "payment": 2,
+       "transaction_id": "txn-2",
+       "outcome": "unresolved",
+       "invariant": "I7",
+       "blame": null,
+       "gaps": [
+        {
+         "need": "held_outcome",
+         "ref": "i-1"
+        }
+       ]
+      }
+     ],
+     "verdict": {
+      "outcome": "unresolved",
+      "invariant": "I7"
+     }
+    }
+   }
+  }
+ }
+}

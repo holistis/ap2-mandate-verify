@@ -1,0 +1,16 @@
+{
+  "name": "ap2-mandate-verify",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Independent conformance checker for Google/FIDO's AP2 payment mandates, written from the published spec, checked against the AP2 SDK's own conformance fixtures.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "join": "node bin/join-with-amep.mjs",
+    "verify": "node bin/verify-ap2-bundle.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
