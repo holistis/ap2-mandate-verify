@@ -84,3 +84,32 @@ test('constructive: a receipt that discloses a different settled amount than the
   assert.equal(mismatchedResult[0].verdict, 'PASS')
   assert.deepEqual(honestResult, mismatchedResult)
 })
+
+// Credit: babyblueviper1 (Federico Blanco Sánchez-Llanos), AP2#424
+// (https://github.com/google-agentic-commerce/AP2/issues/424#issuecomment-8037333862). He
+// published a real receipt (his own format, not AP2's) that keeps a processor-asserted
+// `expected_amount` apart from an independently chain-read `observed_amount`, then pointed out
+// a sharper case than the two tests above: a receipt whose self-reported amount *agrees* with
+// the mandate still tells you nothing, if the only check run is "does the receipt's number
+// match the mandate's number." AP2 has neither field today; this demonstrates why adding just
+// an amount (the fix we proposed in AP2#424) would not be enough on its own.
+function receiptAgreesWithMandateOnly(receiptAmount, mandateAmount) {
+  return receiptAmount === mandateAmount
+}
+
+test('constructive: a receipt amount that agrees with the mandate still cannot catch a settlement that moved something else', () => {
+  const mandateAmount = 19900
+  const receiptAmount = 19900 // a compromised or merely careless receipt can just copy the mandate's own number
+  const chainObservedSettlement = 50000 // babyblueviper1's exhibit: the settlement's own Transfer logs, read independently of both parties
+
+  assert.equal(
+    receiptAgreesWithMandateOnly(receiptAmount, mandateAmount),
+    true,
+    'a naive amount-field check (receipt vs mandate only) reports agreement'
+  )
+  assert.notEqual(
+    chainObservedSettlement,
+    receiptAmount,
+    'yet the independently observed settlement moved a different amount entirely'
+  )
+})

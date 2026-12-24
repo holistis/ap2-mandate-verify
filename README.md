@@ -128,6 +128,15 @@ this project's own verification rules).
   ships) and constructively (a receipt that discloses a different settled
   amount changes nothing). The same gap is named, for AMEP's own AP2
   profile, in AMEP's own `LIMITS.md`, under "Outside AMEP".
+- **An amount field alone would not be enough either.** babyblueviper1
+  ([AP2#424 comment](https://github.com/google-agentic-commerce/AP2/issues/424#issuecomment-8037333862))
+  published a receipt that keeps a processor-asserted `expected_amount`
+  apart from an independently chain-read `observed_amount`, then pointed
+  out a sharper case: a receipt whose self-reported amount agrees with the
+  mandate still passes a naive check, even when the amount an independent
+  source observed is different. `test/receipt-amount-gap.test.mjs`'s third
+  test demonstrates this. Catching it needs the amount's source, not just
+  the amount, as a required field; AP2 has neither yet.
 - **Divergences from AMEP are not a ranking.** Where the two columns differ
   it is because they answer different questions or use different words for
   the same fact, stated above; neither column is being called wrong here.
