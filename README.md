@@ -14,7 +14,7 @@ mandate without trusting the agent, the merchant, or the payment processor's
 word for it. Two of them, [AER-1](https://github.com/zambodotdev/aer1-kit)
 and [AMEP](https://github.com/stafordtituss/amep), already joined their two
 verdict columns on the same SHA-256-pinned AP2 SDK fixtures and published the
-result. This project adds a third, written independently from the AP2
+result. This project adds its own column, written independently from the AP2
 specification itself (the published SDK source, not any other verifier's
 interpretation of it), and joins it against AMEP's column the same way.
 
@@ -35,7 +35,7 @@ use in their own domains, applied here to AP2's mandate/receipt pair.
 
 Given a bundle (a root open-payment-mandate SD-JWT, one or more
 delegation-chain closed-payment presentations under it, and the processor's
-receipts), for each payment in order:
+receipts), for each payment:
 
 1. Verifies every hop's ES256 signature and every selective-disclosure
    digest, independently (see `src/sdjwt.mjs`, written from
@@ -48,13 +48,20 @@ receipts), for each payment in order:
    trusting a receipt's own claimed link.
 3. Evaluates the mandate's own constraints against the payment:
    `amount_range`, `allowed_payees`, `allowed_payment_instruments`, and
-   `budget` (cumulative, recomputed from this bundle's own successful
-   receipts in order, never from a supplied running total).
-4. Flags a second settlement of the identical closed mandate as a violation
-   in its own right, regardless of whether its individual fields look fine.
+   `budget` (cumulative over the successful receipts under the same open
+   mandate, never from a supplied running total). An amount that is not a
+   non-negative integer is a `FAIL`.
+4. Flags a second settlement of the identical closed mandate (identical in
+   what is signed, however the signature is spelled) as a violation in its own
+   right, regardless of whether its individual fields look fine.
 5. Reports `NOT_MEASURED`, not a guess, when a payment's own receipt is
-   missing, or when an earlier payment's unresolved receipt makes this
+   missing, when its status is neither `Success` nor `Error`, or when an earlier payment's unresolved receipt makes this
    payment's cumulative budget genuinely unknowable.
+6. Never lets the order of the chains or receipts in the file decide a
+   verdict, because nobody signs that order. A payment counts as earlier only
+   when a signed time (closed mandate or receipt) says so and none says the
+   opposite. If payments that are not ordered that way cross a limit only
+   when counted together, each of them is `NOT_MEASURED`.
 
 ## Run it
 
@@ -64,23 +71,28 @@ npm run join
 node bin/verify-ap2-bundle.mjs <bundle.json> <trust.json>
 ```
 
+The verifier's exit code is 0 only when every payment is `PASS`: 1 means at
+least one `FAIL`, 3 means no `FAIL` but at least one `NOT_MEASURED`, 2 means
+wrong usage.
+
 No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 49 cases: 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 76 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and
-the SD-JWT layer. All pass, in a fresh checkout as well as a separately
-copied, isolated directory.
+the SD-JWT layer, every multi-payment bundle in every order of its chains and
+receipts, inputs built to slip a payment past the verifier, and the order
+logic against brute force on 2000 random bundles.
 
 `npm run join` joins this verifier's own verdicts against AMEP's published
 column, on bundle name and payment index, the same way AER-1 and AMEP
-joined theirs: **25 payment rows, 18 agree, 7 diverge, 0 unjoinable.** Every
+joined theirs: **25 payment rows, 16 agree, 9 diverge, 0 unjoinable.** Every
 divergence has a named cause, not an unexplained gap:
 
-- **Three "redeemed twice" bundles (6 of the 7 rows):** AMEP records one
+- **Three "redeemed twice" bundles (6 of the 9 rows):** AMEP records one
   verdict for the whole mandate ("violated", because it was redeemed a
   second time); this project records one verdict per execution (first
   `PASS`, second `FAIL`). Same fact, a different reporting unit.
@@ -89,6 +101,13 @@ divergence has a named cause, not an unexplained gap:
   `signature` gap; this project calls it `FAIL` via
   `chain_verification_failed`. Same finding, different words for "the
   record itself cannot be trusted."
+- **`sdk-budget` (2 rows):** both mandates and both receipts carry the same
+  signed second, so this project reports both payments as `NOT_MEASURED`. The
+  pinned AMEP file predates
+  [stafordtituss/amep#272](https://github.com/stafordtituss/amep/pull/272) and
+  still takes them in file order. The gap was found by lifst-coder
+  ([amep#255](https://github.com/stafordtituss/amep/issues/255)); an earlier
+  version of this project had the same one.
 
 ## Fixtures
 
@@ -137,6 +156,10 @@ this project's own verification rules).
   source observed is different. `test/receipt-amount-gap.test.mjs`'s third
   test demonstrates this. Catching it needs the amount's source, not just
   the amount, as a required field; AP2 has neither yet.
+- **A signed time is not proof of execution order.** The agent signs the
+  mandate's time and the processor the receipt's time. This verifier only
+  refuses to order payments when those two disagree; it cannot tell whether
+  both are honest.
 - **Divergences from AMEP are not a ranking.** Where the two columns differ
   it is because they answer different questions or use different words for
   the same fact, stated above; neither column is being called wrong here.

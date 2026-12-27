@@ -20,7 +20,7 @@ const SDK_EXPECTED = {
   'sdk-wrong-payee': ['FAIL'],
   'sdk-declined': ['PASS'], // executed:false, nothing settled -- the mandate itself was never violated
   'sdk-lost-receipt': ['NOT_MEASURED'],
-  'sdk-budget': ['PASS', 'FAIL'], // second payment pushes cumulative spend over budget.max
+  'sdk-budget': ['NOT_MEASURED', 'NOT_MEASURED'], // together over budget.max, signed at the same second: no proven order
   'sdk-issuer-jwt-hash': ['PASS'],
   'sdk-redeemed-twice': ['PASS', 'FAIL'], // same closed mandate settled twice
 }
@@ -37,11 +37,11 @@ test('sdk-declined: PASS because nothing executed, not because it conformed', ()
   assert.match(result.reasons[0], /receipt_declined/)
 })
 
-test('sdk-budget: cumulative spend is recomputed from receipts, not trusted from any field in the mandate', () => {
-  const [first, second] = verifyBundle(sdk.bundles['sdk-budget'], sdk.trust)
-  assert.equal(first.verdict, 'PASS')
-  assert.equal(second.verdict, 'FAIL')
-  assert.match(second.reasons[0], /cumulative spend 34900 exceeds budget limit 30000/)
+test('sdk-budget: cumulative spend is recomputed from receipts, and no order is invented for the two payments', () => {
+  for (const result of verifyBundle(sdk.bundles['sdk-budget'], sdk.trust)) {
+    assert.equal(result.verdict, 'NOT_MEASURED')
+    assert.match(result.reasons[0], /order_unproven.*cumulative spend 34900 exceeds budget limit 30000/)
+  }
 })
 
 const SYNTHETIC_EXPECTED = {

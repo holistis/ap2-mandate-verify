@@ -33,7 +33,8 @@ export function evaluateAllowedPaymentInstruments(constraint, payment) {
 }
 
 // Budget is cumulative. `priorSpendCents` must come from this verifier's own recount of earlier
-// SUCCESSFUL receipts under the same open mandate, in chain order, never from a caller-supplied
+// SUCCESSFUL receipts under the same open mandate (which payments count as earlier is decided in
+// verify.mjs from the signed times, never from the order of the file), never from a caller-supplied
 // running total ("the ledger decides, never the record" -- the same principle this project's
 // sibling projects use, applied here to the agent's own claimed spend history).
 export function evaluateBudget(constraint, payment, priorSpendCents) {

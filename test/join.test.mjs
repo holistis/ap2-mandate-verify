@@ -12,18 +12,20 @@ const amep = JSON.parse(fs.readFileSync(new URL('../fixtures/amep-verdicts.json'
 
 const rows = [...joinFamily('sdk', sdk, amep.families.sdk), ...joinFamily('synthetic', synthetic, amep.families.synthetic)]
 
-test('join against AMEP: 25 payment rows, 18 agree, 7 diverge, 0 unjoinable', () => {
+test('join against AMEP: 25 payment rows, 16 agree, 9 diverge, 0 unjoinable', () => {
   assert.equal(rows.length, 25)
-  assert.equal(rows.filter((r) => r.agree === true).length, 18)
-  assert.equal(rows.filter((r) => r.agree === false).length, 7)
+  assert.equal(rows.filter((r) => r.agree === true).length, 16)
+  assert.equal(rows.filter((r) => r.agree === false).length, 9)
   assert.equal(rows.filter((r) => r.agree === null).length, 0)
 })
 
-test('every divergence is one of the two known, named causes: redeemed-twice scope, or s8 vocabulary', () => {
+test('every divergence has a named cause: redeemed-twice scope, s8 vocabulary, or the unordered sdk-budget pair', () => {
   const diverging = rows.filter((r) => r.agree === false)
   for (const r of diverging) {
     const isRedeemedTwiceScope = r.bundle.includes('redeemed-twice')
     const isS8Vocabulary = r.bundle === 's8-altered-amount'
-    assert.ok(isRedeemedTwiceScope || isS8Vocabulary, `unexpected, unexplained divergence: ${r.family}/${r.bundle} payment ${r.payment}`)
+    // The pinned AMEP file predates stafordtituss/amep#272 and still orders this pair by file position.
+    const isUnorderedPair = r.bundle === 'sdk-budget'
+    assert.ok(isRedeemedTwiceScope || isS8Vocabulary || isUnorderedPair, `unexpected, unexplained divergence: ${r.family}/${r.bundle} payment ${r.payment}`)
   }
 })
