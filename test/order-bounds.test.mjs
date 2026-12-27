@@ -34,7 +34,7 @@ test('2000 random bundles: the verdict equals what all allowed orders agree on',
     const openMandate = { constraints: [
       { type: 'payment.amount_range', currency: 'USD', max: 100000 },
       { type: 'payment.budget', currency: 'USD', max },
-      { type: 'payment.agent_recurrence', max_occurrences: occurrences },
+      { type: 'payment.agent_recurrence', frequency: 'ON_DEMAND', max_occurrences: occurrences },
     ] }
     const payments = Array.from({ length: 2 + pick(3) }, (_, i) => {
       const amount = 50 + pick(300)

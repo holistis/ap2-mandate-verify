@@ -48,6 +48,38 @@ export function precedes(a, b) {
   return earlier
 }
 
+const CLOCK_SKEW_SECONDS = 300
+
+// What holds for the open mandate as a whole, whatever its constraints say.
+// Expiry: the AP2 SDK refuses a token past its exp, with 300 seconds of skew (sdjwt/chain.py, _check_time_claims). This
+// is an audit after the fact, so the clock is the signed time inside the bundle, not today.
+// Disclosure: AP2 makes only the entries of an allow-list selectively disclosable, and leaving one out only narrows what
+// is allowed. Anything else left out of the open mandate is a rule this verifier cannot see.
+export function checkMandate({ exps, withheld, hops, mandateIat, receiptIat }) {
+  const violations = []
+  const gaps = []
+  if (hops > 2) gaps.push('the chain has a delegation between the open mandate and the payment, and its rules are not evaluated')
+  if (withheld.some((p) => p.startsWith('.delegate_payload[]') && !p.includes('.allowed[]'))) {
+    gaps.push('part of the open mandate was not disclosed, so a rule in it may not have been evaluated')
+  }
+  if (exps.some((e) => !Number.isFinite(e))) gaps.push('exp is not a number, so expiry could not be checked')
+  else if (exps.length) {
+    const limit = Math.min(...exps) + CLOCK_SKEW_SECONDS
+    const times = [mandateIat, receiptIat].filter(Number.isFinite)
+    if (Number.isFinite(mandateIat) && mandateIat > limit) violations.push('mandate_expired: the closed mandate was signed after the mandate expired')
+    else if (times.some((t) => t > limit)) gaps.push('the processor receipt is signed after the mandate expired')
+    else if (!times.length) gaps.push('no signed time says whether this payment came before the mandate expired')
+  }
+  return { violations, gaps }
+}
+
+// The verdict on the payment's constraints, under what holds for the mandate as a whole.
+function underMandate(judged, { violations, gaps }) {
+  if (violations.length) return { verdict: 'FAIL', reasons: [...violations, ...judged.reasons] }
+  if (!gaps.length) return judged
+  return { verdict: judged.verdict === 'FAIL' ? 'FAIL' : 'NOT_MEASURED', reasons: [...judged.reasons, ...gaps.map((g) => `gap: ${g}`)] }
+}
+
 // Redemptions of one and the same closed mandate are interchangeable, so they are simply numbered.
 function isBefore(a, b) {
   return a.mandateKey === b.mandateKey ? a.redemption < b.redemption : precedes(a, b)
@@ -77,12 +109,15 @@ export function judgeExecuted(payment, all) {
   if (most.violations.length) {
     return { verdict: 'NOT_MEASURED', reasons: [`gap: order_unproven: no signed time says which payment came first, and in the worst order: ${most.violations.join('; ')}`, ...gaps] }
   }
-  return { verdict: 'PASS', reasons: gaps }
+  // A rule that was not evaluated, could not be read or is missing is never a PASS.
+  if (gaps.length) return { verdict: 'NOT_MEASURED', reasons: gaps }
+  return { verdict: 'PASS', reasons: [] }
 }
 
 // One chain read on its own: what is signed, which receipt backs it, and whether it executed.
 function readPayment(chainStr, trust, state) {
-  const items = verifyChain(chainStr, trust.userJwk) // throws on any crypto/structural failure
+  const withheld = []
+  const items = verifyChain(chainStr, trust.userJwk, withheld) // throws on any crypto/structural failure
   const openMandate = items[0]
   const closedPayment = items[items.length - 1]
   if (openMandate.vct !== 'mandate.payment.open.1') throw new Error(`unexpected root vct: ${openMandate.vct}`)
@@ -103,6 +138,9 @@ function readPayment(chainStr, trust, state) {
   const executed = receipt?.status === 'Success' ? true : receipt?.status === 'Error' ? false : null
   const amount = closedPayment.payment_amount?.amount
   const amountIsValid = Number.isSafeInteger(amount) && amount >= 0
+  const hopPayloads = hopStrs.map((h) => JSON.parse(b64urlDecodeToString(h.split('~')[0].split('.')[1])))
+  const exps = [...hopPayloads, ...items].map((p) => p?.exp).filter((e) => e !== undefined && e !== null)
+  const mandateIat = signedTime(closedIssuerJwt)
 
   return {
     openMandate,
@@ -115,8 +153,9 @@ function readPayment(chainStr, trust, state) {
     executed,
     // null: money moved, but how much cannot be read.
     amountCents: executed ? (amountIsValid ? amount : null) : 0,
-    mandateIat: signedTime(closedIssuerJwt),
+    mandateIat,
     receiptIat: receipt?.iat,
+    mandate: checkMandate({ exps, withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }),
   }
 }
 
@@ -127,7 +166,7 @@ function outcomeOf(payment, all) {
   else if (executed === null) judged = { verdict: 'NOT_MEASURED', reasons: [`receipt_status_unknown: processor reported status "${receipt.status}", neither Success nor Error`] }
   else if (!executed) judged = { verdict: 'PASS', reasons: [`receipt_declined: processor reported status "${receipt.status}", nothing executed`] }
   else if (payment.amountCents === null) judged = { verdict: 'FAIL', reasons: ['invalid_amount: payment_amount.amount is not a non-negative integer'] }
-  else judged = judgeExecuted(payment, all)
+  else judged = underMandate(judgeExecuted(payment, all), payment.mandate)
 
   if (payment.redemption > 0) {
     judged = { verdict: 'FAIL', reasons: ['duplicate_mandate_redeemed: this exact closed mandate was already settled earlier in this bundle', ...judged.reasons] }

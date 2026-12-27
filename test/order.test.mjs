@@ -65,20 +65,21 @@ function withOwnProcessor(fixture, name) {
 
 test('same mandate second, different processor seconds: the later receipt is the one over budget', () => {
   const { chains, references, trust } = withOwnProcessor(sdk, 'sdk-budget')
-  const receipts = [signReceipt(references[0], 'Success', 2000000200), signReceipt(references[1], 'Success', 2000000100)]
+  // Times inside the published mandate's validity (closed mandates signed at 1795467227, exp 1795470827).
+  const receipts = [signReceipt(references[0], 'Success', 1795467400), signReceipt(references[1], 'Success', 1795467300)]
   assert.deepEqual(verifyBundle({ chains, receipts }, trust).map((r) => r.verdict), ['FAIL', 'PASS'])
   assertSameInEveryOrder(chains, receipts, trust)
 })
 
 test('the mandate times and the receipt times contradict each other: neither payment gets the blame', () => {
   const { chains, references, trust } = withOwnProcessor(synthetic, 's6-budget') // mandate times: first chain is earlier
-  const receipts = [signReceipt(references[0], 'Success', 2000000200), signReceipt(references[1], 'Success', 2000000100)]
+  const receipts = [signReceipt(references[0], 'Success', 1795400300), signReceipt(references[1], 'Success', 1795400200)]
   assert.deepEqual(verifyBundle({ chains, receipts }, trust).map((r) => r.verdict), ['NOT_MEASURED', 'NOT_MEASURED'])
   assertSameInEveryOrder(chains, receipts, trust)
 })
 
 test('one mandate redeemed twice with different receipt outcomes: still independent of file order', () => {
   const { chains, references, trust } = withOwnProcessor(sdk, 'sdk-redeemed-twice')
-  const receipts = [signReceipt(references[0], 'Error', 2000000100), signReceipt(references[0], 'Success', 2000000200)]
+  const receipts = [signReceipt(references[0], 'Error', 1795467300), signReceipt(references[0], 'Success', 1795467400)]
   assertSameInEveryOrder(chains, receipts, trust)
 })

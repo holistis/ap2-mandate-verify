@@ -71,19 +71,20 @@ function disclosureByDigest(disclosures, sdAlg, digest) {
 // `consumed`, when passed, collects every disclosure string actually used, so a caller can tell
 // a legitimately-withheld disclosure (never referenced by any digest: fine) from an orphan one
 // (sent, but not referenced anywhere a digest could claim it: not fine, see `delegatePayloadItems`).
-export function resolveDisclosures(node, disclosures, sdAlg, consumed = null) {
+// `withheld`, when passed, collects where a digest had no disclosure: that part of the signed content was not shown.
+export function resolveDisclosures(node, disclosures, sdAlg, consumed = null, withheld = null, path = '') {
   if (Array.isArray(node)) {
     const out = []
     for (const el of node) {
       if (el !== null && typeof el === 'object' && !Array.isArray(el) && Object.keys(el).length === 1 && '...' in el) {
         const raw = disclosureByDigest(disclosures, sdAlg, el['...'])
-        if (raw === null) continue // undisclosed: per RFC 9901, an array element with no matching disclosure is simply omitted
+        if (raw === null) { withheld?.push(`${path}[]`); continue } // undisclosed: per RFC 9901, an array element with no matching disclosure is simply omitted
         consumed?.add(raw)
         const decoded = JSON.parse(b64urlDecodeToString(raw))
         if (!Array.isArray(decoded) || decoded.length !== 2) throw new Error('array-element disclosure must be a 2-element [salt, value] array')
-        out.push(resolveDisclosures(decoded[1], disclosures, sdAlg, consumed))
+        out.push(resolveDisclosures(decoded[1], disclosures, sdAlg, consumed, withheld, `${path}[]`))
       } else {
-        out.push(resolveDisclosures(el, disclosures, sdAlg, consumed))
+        out.push(resolveDisclosures(el, disclosures, sdAlg, consumed, withheld, `${path}[]`))
       }
     }
     return out
@@ -92,16 +93,16 @@ export function resolveDisclosures(node, disclosures, sdAlg, consumed = null) {
     const out = {}
     for (const [k, v] of Object.entries(node)) {
       if (k === '_sd') continue
-      out[k] = resolveDisclosures(v, disclosures, sdAlg, consumed)
+      out[k] = resolveDisclosures(v, disclosures, sdAlg, consumed, withheld, `${path}.${k}`)
     }
     const sdDigests = Array.isArray(node._sd) ? node._sd : []
     for (const digest of sdDigests) {
       const raw = disclosureByDigest(disclosures, sdAlg, digest)
-      if (raw === null) continue // undisclosed object property: omitted, not an error
+      if (raw === null) { withheld?.push(`${path}.?`); continue } // undisclosed object property: omitted, not an error
       consumed?.add(raw)
       const decoded = JSON.parse(b64urlDecodeToString(raw))
       if (!Array.isArray(decoded) || decoded.length !== 3) throw new Error('object-property disclosure must be a 3-element [salt, name, value] array')
-      out[decoded[1]] = resolveDisclosures(decoded[2], disclosures, sdAlg, consumed)
+      out[decoded[1]] = resolveDisclosures(decoded[2], disclosures, sdAlg, consumed, withheld, `${path}.${decoded[1]}`)
     }
     return out
   }
@@ -114,9 +115,9 @@ export function resolveDisclosures(node, disclosures, sdAlg, consumed = null) {
 // withheld disclosure is simply absent, so a disclosure that *is* present but unreferenced is
 // either corrupted data from a mutated digest, or an attempt to smuggle something past a
 // verifier that only checks what it expects to find.
-export function delegatePayloadItems(token) {
+export function delegatePayloadItems(token, withheld = null) {
   const consumed = new Set()
-  const resolvedPayload = resolveDisclosures(token.payload, token.disclosures, token.sdAlg, consumed)
+  const resolvedPayload = resolveDisclosures(token.payload, token.disclosures, token.sdAlg, consumed, withheld)
   const orphans = token.disclosures.filter((d) => !consumed.has(d))
   if (orphans.length) throw new Error(`token carries ${orphans.length} disclosure(s) not referenced by any digest in its signed payload`)
   const items = Array.isArray(resolvedPayload.delegate_payload) ? resolvedPayload.delegate_payload : []
@@ -165,7 +166,7 @@ function canonicalChainSegment(segment, index, total) {
 // Verifies a full `~~`-joined dSD-JWT chain against the given root issuer key, walking cnf.jwk
 // hop to hop exactly as draft-gco-oauth-delegate-sd-jwt-00 section 6 describes, and returns the
 // resolved delegate-payload item for every hop in order (root first).
-export function verifyChain(chainStr, rootIssuerJwk) {
+export function verifyChain(chainStr, rootIssuerJwk, withheld = null) {
   const hopStrs = chainStr.split('~~')
   if (!hopStrs.length) throw new Error('empty chain')
   const hops = hopStrs.map((h, i) => parseToken(canonicalChainSegment(h, i, hopStrs.length)))
@@ -173,7 +174,7 @@ export function verifyChain(chainStr, rootIssuerJwk) {
   const root = hops[0]
   if (root.typ !== null && !TYP_ROOT.has(root.typ)) throw new Error(`unexpected root typ: ${root.typ}`)
   verifyEs256(root.issuerJwt, rootIssuerJwk)
-  const rootItems = delegatePayloadItems(root)
+  const rootItems = delegatePayloadItems(root, withheld)
   if (rootItems.length !== 1) throw new Error(`root hop: expected exactly 1 disclosed delegate_payload item, got ${rootItems.length}`)
 
   const resolvedItems = [rootItems[0]]

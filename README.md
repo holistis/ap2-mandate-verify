@@ -50,14 +50,31 @@ receipts), for each payment:
    `amount_range`, `allowed_payees`, `allowed_payment_instruments`, and
    `budget` (cumulative over the successful receipts under the same open
    mandate, never from a supplied running total). An amount that is not a
-   non-negative integer is a `FAIL`.
+   non-negative integer is a `FAIL`. Values the open mandate presets (payee,
+   amount, instrument, execution date) must be the values paid. A closed
+   mandate signed after the mandate's `exp` (the earliest in the chain, plus
+   the SDK's 300 seconds of clock skew) is a `FAIL`; a receipt signed after
+   it, or no signed time at all, is `NOT_MEASURED`. The clock is the signed
+   time in the bundle, not the day you run this.
 4. Flags a second settlement of the identical closed mandate (identical in
    what is signed, however the signature is spelled) as a violation in its own
    right, regardless of whether its individual fields look fine.
 5. Reports `NOT_MEASURED`, not a guess, when a payment's own receipt is
    missing, when its status is neither `Success` nor `Error`, or when an earlier payment's unresolved receipt makes this
    payment's cumulative budget genuinely unknowable.
-6. Never lets the order of the chains or receipts in the file decide a
+6. Never answers `PASS` over a rule it did not apply. A constraint it does not
+   evaluate (such as `payment.execution_date`, `payment.allowed_pisps`,
+   `payment.reference`, which needs a checkout this verifier is not given, or
+   an unknown type), the `frequency` of a recurring payment (from the second
+   payment on, unless it is `ON_DEMAND`), a limit it cannot read, a list of
+   constraints that is missing, a delegation between the open mandate and the
+   payment, or a part of the open mandate that was not disclosed gives
+   `NOT_MEASURED`, unless something else already makes it a
+   `FAIL`. Entries of an allow-list are the exception to the disclosure rule:
+   leaving one out only narrows what is allowed. Earlier versions could answer
+   `PASS` in these cases, often without saying so, and checked neither expiry
+   nor preset values other than the payee.
+7. Never lets the order of the chains or receipts in the file decide a
    verdict, because nobody signs that order. A payment counts as earlier only
    when a signed time (closed mandate or receipt) says so and none says the
    opposite. If payments that are not ordered that way cross a limit only
@@ -79,7 +96,7 @@ No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 76 cases, among them 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 90 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and
