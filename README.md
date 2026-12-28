@@ -75,7 +75,8 @@ receipts and, for `payment.reference`, the checkout chains), for each payment:
    `FAIL`. The same holds for a claim or field this verifier does not know, for
    claims hidden at the top of the signed token, and for every budget when the
    bundle holds a `Success` receipt that no readable chain accounts for. An `nbf`
-   after the payment is a `FAIL`. A declined payment is a `PASS` whatever the
+   after the time the agent signed is a `FAIL`; after the processor's time only,
+   `NOT_MEASURED`. A declined payment is a `PASS` whatever the
    mandate says, because nothing was paid. Not checked: a JSON key written twice
    (the last one counts) and a preset payee beyond its `id`. Entries of an allow-list are the exception to the disclosure rule:
    leaving one out only narrows what is allowed. Earlier versions could answer
@@ -124,7 +125,7 @@ No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 102 cases, among them 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 104 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and

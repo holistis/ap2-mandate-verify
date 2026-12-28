@@ -136,6 +136,10 @@ test('claims that are hidden, unknown or unreadable are not a PASS', () => {
   is('FAIL', { open: { max: 1, _sd: 'x' } })
 })
 
+test('a field withheld from the payment itself could be anything, so it is not a PASS', () => {
+  is('NOT_MEASURED', { closed: { _sd: [hash(b64(['salt', 'exp', NOW - 9000]))] } })
+})
+
 test('a Success receipt no readable chain accounts for leaves the budget unknown', () => {
   is('NOT_MEASURED', { extraReceipts: [{ reference: 'some-other-mandate' }] })
   is('PASS', { extraReceipts: [{ reference: 'some-other-mandate', status: 'Error' }] })

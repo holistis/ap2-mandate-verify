@@ -191,7 +191,7 @@ export function verifyChain(chainStr, rootIssuerJwk, withheld = null) {
     if (!signingJwk) throw new Error(`hop ${i}: preceding hop carries no cnf.jwk to verify against`)
     verifyEs256(hop.issuerJwt, signingJwk)
     verifyBinding(hop.payload, prevToken)
-    const items = delegatePayloadItems(hop)
+    const items = delegatePayloadItems(hop, withheld)
     const isLast = i === hops.length - 1
     if (isLast && items.length !== 1) throw new Error(`terminal hop: expected exactly 1 disclosed delegate_payload item, got ${items.length}`)
     resolvedItems.push(items[0] ?? null)

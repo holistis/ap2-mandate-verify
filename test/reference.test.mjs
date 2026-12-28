@@ -43,16 +43,17 @@ const OPEN = openCheckout()
 const OTHER = openCheckout({ sku: 'television' })
 const CART = cart('cart-1')
 
-function judge({ checkouts, reference = hash(OPEN), transactionId = hash(CART), constraint = {}, using = trust, amount = 100 } = {}) {
+function judge({ checkouts, reference = hash(OPEN), transactionId = hash(CART), constraint = {}, using = trust, amount = 100, payHop = {}, mandate = {}, paidAt = NOW + 5 } = {}) {
   const root = rootToken({
     vct: 'mandate.payment.open.1',
     constraints: [{ type: 'payment.amount_range', currency: 'USD', max: 200 }, { type: 'payment.reference', conditional_transaction_id: reference, ...constraint }],
     cnf: { jwk: jwk(agent) },
     iat: NOW - 100,
     exp: NOW + 9000,
+    ...mandate,
   }, user)
-  const paid = hop(root, { vct: 'mandate.payment.1', transaction_id: transactionId, payment_amount: { amount, currency: 'USD' } }, agent)
-  const receipt = jwt({ typ: 'JWT' }, { reference: hash(paid.jwt), status: 'Success', iat: NOW + 5 }, processor)
+  const paid = hop(root, { vct: 'mandate.payment.1', transaction_id: transactionId, payment_amount: { amount, currency: 'USD' } }, agent, payHop)
+  const receipt = jwt({ typ: 'JWT' }, { reference: hash(paid.jwt), status: 'Success', iat: paidAt }, processor)
   const bundle = { chains: [paid.chain], receipts: [receipt] }
   if (checkouts !== undefined) bundle.checkouts = checkouts
   return verifyBundle(bundle, using)[0]
@@ -123,3 +124,15 @@ test('a reference that cannot be read, or an unknown field beside it, is not a P
 })
 
 test('a matching checkout does not hide another violation', () => is('FAIL', { checkouts: [GOOD], amount: 201 }))
+
+test('times and hidden claims elsewhere in the chain are not skipped', () => {
+  // A checkout signed after its own open checkout expired, for a payment dated before that.
+  const open = openCheckout({ exp: NOW - 1000 })
+  const late = closedCheckout(open, CART)
+  is('FAIL', { checkouts: [late], reference: hash(open), payHop: { iat: NOW - 2000 }, paidAt: NOW - 1999 }, /checkout: mandate_expired/)
+  // Money moved before the mandate started.
+  is('NOT_MEASURED', { checkouts: [GOOD], mandate: { nbf: NOW - 100 }, paidAt: NOW - 4000 }, /before the mandate started/)
+  // An expiry hidden at the top of the closed hop, shown or not.
+  const past = b64(['salt', 'exp', NOW - 4000])
+  is('NOT_MEASURED', { checkouts: [GOOD], payHop: { _sd: [hash(past)] } }, /hides claims/)
+})

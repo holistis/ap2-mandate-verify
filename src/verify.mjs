@@ -67,6 +67,7 @@ export function checkMandate({ exps, nbfs, withheld, hops, mandateIat, receiptIa
   else if (nbfs.length) {
     if (!Number.isFinite(mandateIat)) gaps.push('no signed time says whether this payment came after the mandate started')
     else if (mandateIat + CLOCK_SKEW_SECONDS < Math.max(...nbfs)) violations.push('mandate_not_yet_valid: the closed mandate was signed before the mandate started')
+    else if (Number.isFinite(receiptIat) && receiptIat + CLOCK_SKEW_SECONDS < Math.max(...nbfs)) gaps.push('the processor receipt is signed before the mandate started')
   }
   if (exps.some((e) => !Number.isFinite(e))) gaps.push('exp is not a number, so expiry could not be checked')
   else if (exps.length) {
@@ -81,11 +82,11 @@ export function checkMandate({ exps, nbfs, withheld, hops, mandateIat, receiptIa
 
 const OPEN_MANDATE_CLAIMS = new Set(['vct', 'constraints', 'cnf', 'payee', 'payment_amount', 'payment_instrument', 'pisp', 'execution_date', 'risk_data', 'iat', 'exp', 'nbf'])
 
-function judgeMandate(facts, unknown, rootPayload) {
+function judgeMandate(facts, unknown, hopPayloads) {
   const judged = checkMandate(facts)
   if (unknown.length) judged.gaps.push(`the open mandate carries claims this verifier does not know: ${unknown.join(', ')}`)
   // A claim hidden at the top of the signed token, such as an expiry, is never read from there.
-  if ('_sd' in rootPayload) judged.gaps.push('the signed token hides claims of its own, which are not evaluated')
+  if (hopPayloads.some((p) => '_sd' in p)) judged.gaps.push('the signed token hides claims of its own, which are not evaluated')
   return judged
 }
 
@@ -102,10 +103,14 @@ function checkoutFor(checkouts, transactionId, { mandateIat, receiptIat }) {
   const found = checkouts.verified.filter((c) => c.checkoutHash === transactionId)
   const violations = new Set()
   const gaps = new Set()
-  for (const { exps, nbfs, hidden } of found) {
-    const timed = checkMandate({ exps, nbfs, withheld: [], hops: 2, mandateIat, receiptIat })
-    for (const x of timed.violations) violations.add(`checkout: ${x}`)
-    for (const x of timed.gaps) gaps.add(`checkout: ${x}`)
+  for (const { exps, nbfs, iats, hidden } of found) {
+    // At the payment's times, and at the times the checkout mandates say they were signed themselves.
+    for (const signedAt of [mandateIat, ...iats]) {
+      const own = signedAt === mandateIat
+      const timed = checkMandate({ exps, nbfs, withheld: [], hops: 2, mandateIat: signedAt, receiptIat: own ? receiptIat : undefined })
+      for (const x of timed.violations) violations.add(`checkout: ${x}`)
+      for (const x of timed.gaps) gaps.add(`checkout: ${x}`)
+    }
     if (hidden) gaps.add('checkout: part of the checkout mandate was not disclosed, so a rule in it may not have been evaluated')
   }
   return { openHashes: [...new Set(found.map((c) => c.openHash))], failures: checkouts.failures, violations: [...violations].sort(), gaps: [...gaps].sort() }
@@ -189,7 +194,7 @@ function readPayment(chainStr, trust, state) {
     amountCents: executed ? (amountIsValid ? amount : null) : 0,
     mandateIat,
     receiptIat: receipt?.iat,
-    mandate: judgeMandate({ exps: claim('exp'), nbfs: claim('nbf'), withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }, unknown, hopPayloads[0]),
+    mandate: judgeMandate({ exps: claim('exp'), nbfs: claim('nbf'), withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }, unknown, hopPayloads),
   }
 }
 

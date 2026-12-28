@@ -31,6 +31,8 @@ export function readCheckout(chainStr, trust) {
     checkoutHash,
     exps: claim('exp'),
     nbfs: claim('nbf'),
+    // The open mandate's iat says when it was made; the closed one must fall inside the open one's window.
+    iats: [tokens[1].payload.iat, closed.iat].filter((v) => v !== undefined),
     // A hidden property could be an expiry. A hidden list entry only narrows an allow-list.
     hidden: withheld.some((p) => p.endsWith('.?')) || tokens.some((t) => '_sd' in t.payload),
   }
