@@ -14,6 +14,7 @@ const READABLE = {
   'payment.allowed_payment_instruments': (c) => Array.isArray(c.allowed) && c.allowed.every((a) => isObject(a) && isText(a.id)),
   'payment.budget': (c) => isText(c.currency) && Number.isFinite(c.max) && c.max >= 0,
   'payment.agent_recurrence': (c) => c.max_occurrences == null || isCount(c.max_occurrences),
+  'payment.reference': (c) => isText(c.conditional_transaction_id),
 }
 
 // The fields each evaluated type has. Any other field is a rule nobody applies.
@@ -23,6 +24,7 @@ const FIELDS = {
   'payment.allowed_payment_instruments': ['allowed'],
   'payment.budget': ['currency', 'max'],
   'payment.agent_recurrence': ['frequency', 'max_occurrences'],
+  'payment.reference': ['conditional_transaction_id'],
 }
 
 // Key order is not a difference, everything else is.
@@ -57,6 +59,21 @@ export function evaluateAllowedPaymentInstruments(constraint, payment) {
   if (!instrument) return ['missing payment instrument']
   if ((constraint.allowed || []).some((a) => a.id === instrument.id)) return []
   return [`payment instrument ${instrument.id} not in allowed list`]
+}
+
+// The payment must be for a checkout made under the open checkout mandate the user named (PaymentReferenceEvaluator in the
+// SDK). `checkout` holds what the verified checkout chains for this payment's transaction_id say (see verify.mjs). Without
+// one there is nothing to compare, which is a gap and never a PASS.
+export function evaluatePaymentReference(constraint, checkout) {
+  const hashes = checkout?.openHashes ?? []
+  if (!hashes.length) {
+    const failed = checkout?.failures?.length ? ` (did not verify: ${checkout.failures.join('; ')})` : ''
+    return { violations: [], gaps: [`payment.reference cannot be checked: no verified checkout chain was presented for this transaction_id${failed}`] }
+  }
+  const matching = hashes.filter((h) => h === constraint.conditional_transaction_id).length
+  if (!matching) return { violations: [`payment reference mismatch: the checkout for this payment was made under open checkout ${[...hashes].sort().join(', ')}, not ${constraint.conditional_transaction_id}`], gaps: [] }
+  if (matching < hashes.length) return { violations: [], gaps: ['payment.reference is ambiguous: this checkout is also presented under another open checkout mandate'] }
+  return { violations: checkout.violations, gaps: checkout.gaps }
 }
 
 // Budget is cumulative. `priorSpendCents` must come from this verifier's own recount of earlier
@@ -98,7 +115,7 @@ export function checkPresetPaymentClaims(openPayload, closedPayment) {
 // true cumulative spend cannot be known (it might have executed for an amount we never saw). A
 // budget constraint is then reported as a gap, never silently evaluated against a possibly-wrong
 // assumed-zero prior spend -- the same reasoning AMEP's "held_outcome" gap applies to this case.
-export function checkPaymentConstraints(openMandate, closedPayment, { priorSpendCents, priorExecutionCount, budgetUncertain = false }) {
+export function checkPaymentConstraints(openMandate, closedPayment, { priorSpendCents, priorExecutionCount, budgetUncertain = false, checkout = null }) {
   const violations = [...checkPresetPaymentClaims(openMandate, closedPayment)]
   const gaps = []
   if (openMandate.pisp != null && !same(openMandate.pisp, closedPayment.pisp)) gaps.push('the pre-set pisp differs from the payment; the AP2 SDK does not compare this field')
@@ -129,6 +146,12 @@ export function checkPaymentConstraints(openMandate, closedPayment, { priorSpend
       case 'payment.allowed_payment_instruments':
         violations.push(...evaluateAllowedPaymentInstruments(c, closedPayment))
         break
+      case 'payment.reference': {
+        const r = evaluatePaymentReference(c, checkout)
+        violations.push(...r.violations)
+        gaps.push(...r.gaps)
+        break
+      }
       case 'payment.budget':
         if (budgetUncertain) {
           gaps.push('payment.budget cannot be confirmed: an earlier payment under this mandate has no confirmed receipt, so cumulative spend is uncertain')

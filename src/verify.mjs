@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { verifyChain, verifyEs256 } from './sdjwt.mjs'
 import { checkPaymentConstraints } from './constraints.mjs'
+import { readCheckouts } from './checkout.mjs'
 import { b64urlEncode, b64urlDecodeToString } from './b64url.mjs'
 
 function decodeReceipt(compactJwt, processorJwk) {
@@ -95,6 +96,21 @@ function underMandate(judged, { violations, gaps }) {
   return { verdict: judged.verdict === 'FAIL' ? 'FAIL' : 'NOT_MEASURED', reasons: [...judged.reasons, ...gaps.map((g) => `gap: ${g}`)] }
 }
 
+// What the verified checkout chains say about one payment. Only a chain whose checkout JWT hashes to the payment's
+// transaction_id is that payment's checkout. Expiry and start of the checkout mandates hold for the payment as well.
+function checkoutFor(checkouts, transactionId, { mandateIat, receiptIat }) {
+  const found = checkouts.verified.filter((c) => c.checkoutHash === transactionId)
+  const violations = new Set()
+  const gaps = new Set()
+  for (const { exps, nbfs, hidden } of found) {
+    const timed = checkMandate({ exps, nbfs, withheld: [], hops: 2, mandateIat, receiptIat })
+    for (const x of timed.violations) violations.add(`checkout: ${x}`)
+    for (const x of timed.gaps) gaps.add(`checkout: ${x}`)
+    if (hidden) gaps.add('checkout: part of the checkout mandate was not disclosed, so a rule in it may not have been evaluated')
+  }
+  return { openHashes: [...new Set(found.map((c) => c.openHash))], failures: checkouts.failures, violations: [...violations].sort(), gaps: [...gaps].sort() }
+}
+
 // Redemptions of one and the same closed mandate are interchangeable, so they are simply numbered.
 function isBefore(a, b) {
   return a.mandateKey === b.mandateKey ? a.redemption < b.redemption : precedes(a, b)
@@ -112,11 +128,13 @@ export function judgeExecuted(payment, all) {
   const certainly = others.filter((o) => isBefore(o, payment))
   const possibly = others.filter((o) => !isBefore(payment, o))
 
-  const least = checkPaymentConstraints(payment.openMandate, payment.closedPayment, prior(certainly))
+  const { checkout } = payment
+  const least = checkPaymentConstraints(payment.openMandate, payment.closedPayment, { ...prior(certainly), checkout })
   if (least.violations.length) return { verdict: 'FAIL', reasons: [...least.violations, ...least.gaps.map((g) => `gap: ${g}`)] }
 
   const most = checkPaymentConstraints(payment.openMandate, payment.closedPayment, {
     ...prior(possibly),
+    checkout,
     budgetUncertain: possibly.some((o) => o.executed === null || o.amountCents === null || o.paidTwice) || payment.unaccounted === true,
   })
   const gaps = most.gaps.map((g) => `gap: ${g}`)
@@ -206,8 +224,8 @@ function chainFailed(message) {
   return { verdict: 'FAIL', executed: null, reasons: [`chain_verification_failed: ${message}`], transactionId: null, reference: null }
 }
 
-// `bundle` is `{ chains: [string, ...], receipts: [string, ...] }` as published in the AMEP/AER-1
-// conformance fixtures. `trust` is `{ userJwk, processorJwk }`. Returns one result per chain, in
+// `bundle` is `{ chains: [string, ...], receipts: [string, ...], checkouts?: [string, ...] }` as published in the AMEP/AER-1
+// conformance fixtures. `trust` is `{ userJwk, processorJwk, merchantJwk? }`. Returns one result per chain, in
 // the bundle's order, each `{ verdict: 'PASS'|'FAIL'|'NOT_MEASURED', executed, reasons,
 // transactionId, reference }`. The order of the chains and receipts decides no verdict.
 export function verifyBundle(bundle, trust) {
@@ -244,6 +262,8 @@ export function verifyBundle(bundle, trust) {
     }
   }
   const payments = read.filter((p) => !p.failure)
+  const checkouts = readCheckouts(bundle.checkouts, trust)
+  for (const p of payments) p.checkout = checkoutFor(checkouts, p.closedPayment.transaction_id, p)
   const successes = successCounts(receipts)
   // A Success receipt that no readable chain accounts for is money that moved, under a mandate nobody can name.
   const unaccounted = [...successes].some(([reference, seen]) => seen.size > (state.receiptsUsed.get(reference) ?? 0) && !payments.some((p) => p.reference === reference))

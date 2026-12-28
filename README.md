@@ -34,8 +34,8 @@ use in their own domains, applied here to AP2's mandate/receipt pair.
 ## What it checks
 
 Given a bundle (a root open-payment-mandate SD-JWT, one or more
-delegation-chain closed-payment presentations under it, and the processor's
-receipts), for each payment:
+delegation-chain closed-payment presentations under it, the processor's
+receipts and, for `payment.reference`, the checkout chains), for each payment:
 
 1. Verifies every hop's ES256 signature and every selective-disclosure
    digest, independently (see `src/sdjwt.mjs`, written from
@@ -66,9 +66,8 @@ receipts), for each payment:
    payment's cumulative budget genuinely unknowable. A chain with unverified text
    after its last tilde is a `FAIL`.
 6. Never answers `PASS` over a rule it did not apply. A constraint it does not
-   evaluate (such as `payment.execution_date`, `payment.allowed_pisps`,
-   `payment.reference`, which needs a checkout this verifier is not given, or
-   an unknown type), the `frequency` of a recurring payment (from the second
+   evaluate (such as `payment.execution_date`, `payment.allowed_pisps` or an
+   unknown type), a `payment.reference` without a verified checkout, the `frequency` of a recurring payment (from the second
    payment on, unless it is `ON_DEMAND`), a limit it cannot read, a list of
    constraints that is missing, a delegation between the open mandate and the
    payment, or a part of the open mandate that was not disclosed gives
@@ -87,6 +86,27 @@ receipts), for each payment:
    when a signed time (closed mandate or receipt) says so and none says the
    opposite. If payments that are not ordered that way cross a limit only
    when counted together, each of them is `NOT_MEASURED`.
+8. Evaluates `payment.reference` as the SDK does: the constraint's
+   `conditional_transaction_id` must be the sd-hash of the user's open checkout
+   mandate under which this payment's checkout was made. The bundle presents
+   that as `checkouts: ["<open checkout>~~<closed checkout>~"]`, the format of
+   AMEP's `sdk-bundles-v2.json`. A chain counts only when the user signed the
+   open checkout, the agent it names signed the closed one, the hop binding
+   holds, `checkout_hash` is the hash of `checkout_jwt` and equals the payment's
+   `transaction_id` (the second binding, which AMEP requires too), and, if the
+   trust file has a `merchantJwk`, the merchant signed the JWT. No such chain is
+   `NOT_MEASURED`; a chain under another open checkout is a `FAIL`; the same
+   cart under both is `NOT_MEASURED`. `exp` and `nbf` of the checkout mandates
+   are applied like those of the payment mandate.
+
+   What this does not check: the open checkout mandate's own constraints (line
+   items, allowed merchants), so a `PASS` does not say the cart held what the
+   user asked for; anything inside `checkout_jwt` (amount, currency, payee
+   against the payment); the merchant's signature when no `merchantJwk` is
+   trusted; `aud` and `nonce` of either chain; and whether one checkout was paid
+   by two different closed payment mandates. A bundle that leaves out the
+   checkout can only turn a `FAIL` on the reference into `NOT_MEASURED`, never
+   into `PASS`.
 
 ## Run it
 
@@ -104,11 +124,11 @@ No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 94 cases, among them 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 102 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and
-the SD-JWT layer, every multi-payment bundle in every order of its chains and
+the SD-JWT layer, the checkout reference, every multi-payment bundle in every order of its chains and
 receipts, inputs built to slip a payment past the verifier, and the order
 logic against brute force on 2000 random bundles.
 

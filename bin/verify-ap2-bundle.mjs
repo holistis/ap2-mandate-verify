@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Usage: node bin/verify-ap2-bundle.mjs <bundle.json> <trust.json>
-// <bundle.json>: { "chains": ["<dSD-JWT chain>", ...], "receipts": ["<compact JWT>", ...] }
-// <trust.json>: { "userJwk": {...}, "processorJwk": {...} }
+// <bundle.json>: { "chains": ["<dSD-JWT chain>", ...], "receipts": ["<compact JWT>", ...], "checkouts": ["<checkout chain>", ...] }
+// <trust.json>: { "userJwk": {...}, "processorJwk": {...}, "merchantJwk": {...} }   (checkouts and merchantJwk are optional)
 // Exit code: 0 every payment PASS, 1 at least one FAIL, 2 wrong usage, 3 no FAIL but at least one
 // NOT_MEASURED. Anything but 0 means conformance was not established.
 import fs from 'node:fs'
