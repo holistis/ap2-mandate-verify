@@ -170,6 +170,8 @@ export function verifyChain(chainStr, rootIssuerJwk, withheld = null) {
   const hopStrs = chainStr.split('~~')
   if (!hopStrs.length) throw new Error('empty chain')
   const hops = hopStrs.map((h, i) => parseToken(canonicalChainSegment(h, i, hopStrs.length)))
+  // No hop is followed by a separate key-binding JWT here, and text that nothing verifies is not part of a valid chain.
+  if (hops.some((h) => h.kbJwt)) throw new Error('chain carries text after a last tilde that nothing verifies')
 
   const root = hops[0]
   if (root.typ !== null && !TYP_ROOT.has(root.typ)) throw new Error(`unexpected root typ: ${root.typ}`)

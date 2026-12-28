@@ -34,7 +34,7 @@ const BUDGET = { type: 'payment.budget', max: 300, currency: 'USD' }
 // `withheld` are extra disclosable constraint elements the agent does not send.
 // `repeat` adds a second payment a minute later and returns both verdicts. `via` puts a delegation with those
 // constraints between the open mandate and the payment.
-function judge({ open = {}, closed = {}, constraints = [RANGE, PAYEES, BUDGET], withheld = [], closedIat = NOW, receiptIat = NOW + 5, repeat = false, via = null } = {}) {
+function judge({ open = {}, closed = {}, constraints = [RANGE, PAYEES, BUDGET], withheld = [], closedIat = NOW, receiptIat = NOW + 5, repeat = false, via = null, extraReceipts = [], receiptFields = {}, tail = '' } = {}) {
   const hidden = withheld.map(element)
   const mandate = {
     vct: 'mandate.payment.open.1',
@@ -62,13 +62,15 @@ function judge({ open = {}, closed = {}, constraints = [RANGE, PAYEES, BUDGET], 
     const hop = { delegate_payload: [item.ref], aud: 'cp', nonce: 'n', sd_hash: hash(previous), _sd_alg: 'sha-256' }
     if (signedAt !== null) hop.iat = signedAt
     const hopJwt = jwt({ typ: 'kb+sd-jwt' }, hop, (via ? subAgent : agent).privateKey)
-    const receipt = { reference: hash(hopJwt), status: 'Success' }
+    const receipt = { reference: hash(hopJwt), status: 'Success', ...receiptFields }
     if (paidAt !== null) receipt.iat = paidAt
-    return { chain: `${root}${middle}~${hopJwt}~${item.disclosure}~`, receipt: jwt({ typ: 'JWT' }, receipt, processor.privateKey) }
+    const sealed = (body) => jwt({ typ: 'JWT' }, body, processor.privateKey)
+    const others = (n === 0 ? extraReceipts : []).map((more) => sealed({ ...receipt, ...more }))
+    return { chain: `${root}${middle}~${hopJwt}~${item.disclosure}~${tail}`, receipts: [sealed(receipt), ...others] }
   }
   const made = [pay(0, closedIat, receiptIat)]
   if (repeat) made.push(pay(1, closedIat + 60, receiptIat + 60))
-  const results = verifyBundle({ chains: made.map((m) => m.chain), receipts: made.map((m) => m.receipt) }, trust)
+  const results = verifyBundle({ chains: made.map((m) => m.chain), receipts: made.flatMap((m) => m.receipts) }, trust)
   return repeat ? results : results[0]
 }
 
@@ -98,6 +100,22 @@ test('the frequency of a recurring payment is not evaluated, so a repeat payment
 test('a delegation in between has rules of its own that are not evaluated, so the payment is not a PASS', () => {
   is('NOT_MEASURED', { via: [{ type: 'payment.amount_range', currency: 'USD', max: 1 }] })
   is('FAIL', { via: [], closed: { payment_amount: { amount: 20001, currency: 'USD' } } })
+})
+
+test('a second Success receipt for another payment is money that may have moved twice', () => {
+  is('NOT_MEASURED', { extraReceipts: [{ payment_id: 'second' }] })
+  is('NOT_MEASURED', { extraReceipts: [{ iat: NOW + 9 }] })
+  is('PASS', { extraReceipts: [{ status: 'Error' }] })
+  is('PASS', { extraReceipts: [{}] })
+  is('PASS', { receiptFields: { payment_id: 'one' }, extraReceipts: [{ iat: NOW + 9 }] })
+  // And then what the next payment has left of the budget is not known either.
+  const both = judge({ constraints: [RANGE, { ...BUDGET, max: 250 }], repeat: true, extraReceipts: [{ payment_id: 'second' }] })
+  assert.deepEqual(both.map((r) => r.verdict), ['NOT_MEASURED', 'NOT_MEASURED'])
+})
+
+test('text after the last tilde is not verified by anything, so the chain does not pass', () => {
+  is('FAIL', { tail: 'anything' })
+  is('FAIL', { tail: 'a.b.c' })
 })
 
 test('a violation stays a FAIL next to a rule that cannot be evaluated', () => {

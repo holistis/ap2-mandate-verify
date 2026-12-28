@@ -60,8 +60,11 @@ receipts), for each payment:
    what is signed, however the signature is spelled) as a violation in its own
    right, regardless of whether its individual fields look fine.
 5. Reports `NOT_MEASURED`, not a guess, when a payment's own receipt is
-   missing, when its status is neither `Success` nor `Error`, or when an earlier payment's unresolved receipt makes this
-   payment's cumulative budget genuinely unknowable.
+   missing, when its status is neither `Success` nor `Error`, when the processor signed more
+   `Success` receipts for it than the mandate was presented (different
+   `payment_id`), or when an earlier payment's unresolved receipt makes this
+   payment's cumulative budget genuinely unknowable. A chain with unverified text
+   after its last tilde is a `FAIL`.
 6. Never answers `PASS` over a rule it did not apply. A constraint it does not
    evaluate (such as `payment.execution_date`, `payment.allowed_pisps`,
    `payment.reference`, which needs a checkout this verifier is not given, or
@@ -96,7 +99,7 @@ No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 90 cases, among them 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 92 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and

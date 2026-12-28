@@ -102,7 +102,7 @@ export function judgeExecuted(payment, all) {
 
   const most = checkPaymentConstraints(payment.openMandate, payment.closedPayment, {
     ...prior(possibly),
-    budgetUncertain: possibly.some((o) => o.executed === null || o.amountCents === null),
+    budgetUncertain: possibly.some((o) => o.executed === null || o.amountCents === null || o.paidTwice),
   })
   const gaps = most.gaps.map((g) => `gap: ${g}`)
   if (most.gaps.some((g) => g.includes('cumulative spend is uncertain'))) return { verdict: 'NOT_MEASURED', reasons: gaps }
@@ -157,6 +157,18 @@ function readPayment(chainStr, trust, state) {
     receiptIat: receipt?.iat,
     mandate: checkMandate({ exps, withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }),
   }
+}
+
+// Success receipts for one mandate that no presentation accounts for: the money may have moved more than once. The same
+// receipt twice, or two receipts for one payment_id, is one payment.
+function successCounts(receipts) {
+  const seen = new Map()
+  for (const r of receipts) {
+    if (r.status !== 'Success') continue
+    if (!seen.has(r.reference)) seen.set(r.reference, new Set())
+    seen.get(r.reference).add(typeof r.payment_id === 'string' && r.payment_id ? `id:${r.payment_id}` : `jwt:${signedPart(r.compact)}`)
+  }
+  return seen
 }
 
 function outcomeOf(payment, all) {
@@ -216,6 +228,12 @@ export function verifyBundle(bundle, trust) {
     }
   }
   const payments = read.filter((p) => !p.failure)
+  const successes = successCounts(receipts)
+  for (const p of payments) {
+    if ((successes.get(p.reference)?.size ?? 0) <= state.receiptsUsed.get(p.reference)) continue
+    p.paidTwice = true
+    p.mandate.gaps.push('the processor signed more Success receipts for this mandate than it was presented, so it may have been paid more than once')
+  }
   return read.map((p) => {
     if (p.failure) return chainFailed(p.failure)
     try {
