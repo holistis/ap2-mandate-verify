@@ -95,13 +95,15 @@ export function resolveDisclosures(node, disclosures, sdAlg, consumed = null, wi
       if (k === '_sd') continue
       out[k] = resolveDisclosures(v, disclosures, sdAlg, consumed, withheld, `${path}.${k}`)
     }
-    const sdDigests = Array.isArray(node._sd) ? node._sd : []
+    if (node._sd !== undefined && !Array.isArray(node._sd)) throw new Error('_sd must be a list of digests')
+    const sdDigests = node._sd ?? []
     for (const digest of sdDigests) {
       const raw = disclosureByDigest(disclosures, sdAlg, digest)
       if (raw === null) { withheld?.push(`${path}.?`); continue } // undisclosed object property: omitted, not an error
       consumed?.add(raw)
       const decoded = JSON.parse(b64urlDecodeToString(raw))
       if (!Array.isArray(decoded) || decoded.length !== 3) throw new Error('object-property disclosure must be a 3-element [salt, name, value] array')
+      if (Object.hasOwn(out, decoded[1])) throw new Error(`disclosure overwrites the signed claim ${decoded[1]}`)
       out[decoded[1]] = resolveDisclosures(decoded[2], disclosures, sdAlg, consumed, withheld, `${path}.${decoded[1]}`)
     }
     return out

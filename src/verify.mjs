@@ -55,12 +55,17 @@ const CLOCK_SKEW_SECONDS = 300
 // is an audit after the fact, so the clock is the signed time inside the bundle, not today.
 // Disclosure: AP2 makes only the entries of an allow-list selectively disclosable, and leaving one out only narrows what
 // is allowed. Anything else left out of the open mandate is a rule this verifier cannot see.
-export function checkMandate({ exps, withheld, hops, mandateIat, receiptIat }) {
+export function checkMandate({ exps, nbfs, withheld, hops, mandateIat, receiptIat }) {
   const violations = []
   const gaps = []
   if (hops > 2) gaps.push('the chain has a delegation between the open mandate and the payment, and its rules are not evaluated')
-  if (withheld.some((p) => p.startsWith('.delegate_payload[]') && !p.includes('.allowed[]'))) {
-    gaps.push('part of the open mandate was not disclosed, so a rule in it may not have been evaluated')
+  // Only a whole entry of an allow-list may be left out. A field inside an entry, or a claim anywhere else, may not.
+  if (withheld.some((p) => !/\.allowed\[\]$/.test(p))) gaps.push('part of the open mandate was not disclosed, so a rule in it may not have been evaluated')
+  if ([mandateIat, receiptIat].some((t) => t !== undefined && !Number.isFinite(t))) gaps.push('a signed time is not a number')
+  if (nbfs.some((n) => !Number.isFinite(n))) gaps.push('nbf is not a number')
+  else if (nbfs.length) {
+    if (!Number.isFinite(mandateIat)) gaps.push('no signed time says whether this payment came after the mandate started')
+    else if (mandateIat + CLOCK_SKEW_SECONDS < Math.max(...nbfs)) violations.push('mandate_not_yet_valid: the closed mandate was signed before the mandate started')
   }
   if (exps.some((e) => !Number.isFinite(e))) gaps.push('exp is not a number, so expiry could not be checked')
   else if (exps.length) {
@@ -71,6 +76,16 @@ export function checkMandate({ exps, withheld, hops, mandateIat, receiptIat }) {
     else if (!times.length) gaps.push('no signed time says whether this payment came before the mandate expired')
   }
   return { violations, gaps }
+}
+
+const OPEN_MANDATE_CLAIMS = new Set(['vct', 'constraints', 'cnf', 'payee', 'payment_amount', 'payment_instrument', 'pisp', 'execution_date', 'risk_data', 'iat', 'exp', 'nbf'])
+
+function judgeMandate(facts, unknown, rootPayload) {
+  const judged = checkMandate(facts)
+  if (unknown.length) judged.gaps.push(`the open mandate carries claims this verifier does not know: ${unknown.join(', ')}`)
+  // A claim hidden at the top of the signed token, such as an expiry, is never read from there.
+  if ('_sd' in rootPayload) judged.gaps.push('the signed token hides claims of its own, which are not evaluated')
+  return judged
 }
 
 // The verdict on the payment's constraints, under what holds for the mandate as a whole.
@@ -102,7 +117,7 @@ export function judgeExecuted(payment, all) {
 
   const most = checkPaymentConstraints(payment.openMandate, payment.closedPayment, {
     ...prior(possibly),
-    budgetUncertain: possibly.some((o) => o.executed === null || o.amountCents === null || o.paidTwice),
+    budgetUncertain: possibly.some((o) => o.executed === null || o.amountCents === null || o.paidTwice) || payment.unaccounted === true,
   })
   const gaps = most.gaps.map((g) => `gap: ${g}`)
   if (most.gaps.some((g) => g.includes('cumulative spend is uncertain'))) return { verdict: 'NOT_MEASURED', reasons: gaps }
@@ -139,7 +154,8 @@ function readPayment(chainStr, trust, state) {
   const amount = closedPayment.payment_amount?.amount
   const amountIsValid = Number.isSafeInteger(amount) && amount >= 0
   const hopPayloads = hopStrs.map((h) => JSON.parse(b64urlDecodeToString(h.split('~')[0].split('.')[1])))
-  const exps = [...hopPayloads, ...items].map((p) => p?.exp).filter((e) => e !== undefined && e !== null)
+  const claim = (name) => [...hopPayloads, ...items].map((p) => p?.[name]).filter((v) => v !== undefined)
+  const unknown = Object.keys(openMandate).filter((k) => !OPEN_MANDATE_CLAIMS.has(k))
   const mandateIat = signedTime(closedIssuerJwt)
 
   return {
@@ -155,7 +171,7 @@ function readPayment(chainStr, trust, state) {
     amountCents: executed ? (amountIsValid ? amount : null) : 0,
     mandateIat,
     receiptIat: receipt?.iat,
-    mandate: checkMandate({ exps, withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }),
+    mandate: judgeMandate({ exps: claim('exp'), nbfs: claim('nbf'), withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }, unknown, hopPayloads[0]),
   }
 }
 
@@ -229,6 +245,9 @@ export function verifyBundle(bundle, trust) {
   }
   const payments = read.filter((p) => !p.failure)
   const successes = successCounts(receipts)
+  // A Success receipt that no readable chain accounts for is money that moved, under a mandate nobody can name.
+  const unaccounted = [...successes].some(([reference, seen]) => seen.size > (state.receiptsUsed.get(reference) ?? 0) && !payments.some((p) => p.reference === reference))
+  if (unaccounted) for (const p of payments) p.unaccounted = true
   for (const p of payments) {
     if ((successes.get(p.reference)?.size ?? 0) <= state.receiptsUsed.get(p.reference)) continue
     p.paidTwice = true

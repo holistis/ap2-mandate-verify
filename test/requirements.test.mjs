@@ -34,7 +34,7 @@ const BUDGET = { type: 'payment.budget', max: 300, currency: 'USD' }
 // `withheld` are extra disclosable constraint elements the agent does not send.
 // `repeat` adds a second payment a minute later and returns both verdicts. `via` puts a delegation with those
 // constraints between the open mandate and the payment.
-function judge({ open = {}, closed = {}, constraints = [RANGE, PAYEES, BUDGET], withheld = [], closedIat = NOW, receiptIat = NOW + 5, repeat = false, via = null, extraReceipts = [], receiptFields = {}, tail = '' } = {}) {
+function judge({ open = {}, closed = {}, constraints = [RANGE, PAYEES, BUDGET], withheld = [], closedIat = NOW, receiptIat = NOW + 5, repeat = false, via = null, extraReceipts = [], receiptFields = {}, tail = '', root: rootClaims = {}, rootDisclosures = [] } = {}) {
   const hidden = withheld.map(element)
   const mandate = {
     vct: 'mandate.payment.open.1',
@@ -46,8 +46,8 @@ function judge({ open = {}, closed = {}, constraints = [RANGE, PAYEES, BUDGET], 
   }
   for (const k of Object.keys(mandate)) if (mandate[k] === undefined) delete mandate[k]
   const openItem = element(mandate)
-  const rootJwt = jwt({ typ: 'example+sd-jwt' }, { delegate_payload: [openItem.ref], _sd_alg: 'sha-256' }, user.privateKey)
-  const root = `${rootJwt}~${openItem.disclosure}~`
+  const rootJwt = jwt({ typ: 'example+sd-jwt' }, { delegate_payload: [openItem.ref], _sd_alg: 'sha-256', ...rootClaims }, user.privateKey)
+  const root = `${rootJwt}~${[openItem.disclosure, ...rootDisclosures].join('~')}~`
   const pay = (n, signedAt, paidAt) => {
     const payment = { vct: 'mandate.payment.1', transaction_id: `txn-${n}`, payee: SHOP, payment_amount: { amount: 10000, currency: 'USD' }, payment_instrument: CARD, ...closed }
     const item = element(payment)
@@ -116,6 +116,29 @@ test('a second Success receipt for another payment is money that may have moved 
 test('text after the last tilde is not verified by anything, so the chain does not pass', () => {
   is('FAIL', { tail: 'anything' })
   is('FAIL', { tail: 'a.b.c' })
+})
+
+test('claims that are hidden, unknown or unreadable are not a PASS', () => {
+  const past = b64(['salt', 'exp', NOW - 9000])
+  is('NOT_MEASURED', { root: { _sd: [hash(past)] } })
+  is('NOT_MEASURED', { root: { _sd: [hash(past)] }, rootDisclosures: [past] })
+  is('FAIL', { root: { exp: NOW - 9000 } })
+  const hiddenId = b64(['salt', 'id', 'another-shop'])
+  is('NOT_MEASURED', { constraints: [{ type: 'payment.allowed_payees', allowed: [{ name: SHOP.name, website: SHOP.website, _sd: [hash(hiddenId)] }] }] })
+  is('NOT_MEASURED', { open: { max_total: 1 } })
+  is('NOT_MEASURED', { constraints: [{ ...RANGE, max_per_day: 1 }] })
+  is('FAIL', { open: { nbf: NOW + 4000 } })
+  is('PASS', { open: { nbf: NOW + 200 } })
+  is('NOT_MEASURED', { open: { nbf: 'later' } })
+  is('NOT_MEASURED', { open: { exp: null } })
+  is('NOT_MEASURED', { closedIat: String(NOW + 9000) })
+  is('NOT_MEASURED', { receiptIat: String(NOW + 9000) })
+  is('FAIL', { open: { max: 1, _sd: 'x' } })
+})
+
+test('a Success receipt no readable chain accounts for leaves the budget unknown', () => {
+  is('NOT_MEASURED', { extraReceipts: [{ reference: 'some-other-mandate' }] })
+  is('PASS', { extraReceipts: [{ reference: 'some-other-mandate', status: 'Error' }] })
 })
 
 test('a violation stays a FAIL next to a rule that cannot be evaluated', () => {

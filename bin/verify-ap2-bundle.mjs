@@ -15,6 +15,11 @@ if (!bundlePath || !trustPath) {
 const bundle = JSON.parse(fs.readFileSync(bundlePath, 'utf8'))
 const trust = JSON.parse(fs.readFileSync(trustPath, 'utf8'))
 
+if (!Array.isArray(bundle?.chains) || !bundle.chains.length) {
+  console.error('the bundle has no chains, so nothing was checked')
+  process.exit(2)
+}
+
 const results = verifyBundle(bundle, trust)
 let exitCode = 0
 for (const [i, r] of results.entries()) {

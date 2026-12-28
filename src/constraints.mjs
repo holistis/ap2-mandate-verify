@@ -16,6 +16,15 @@ const READABLE = {
   'payment.agent_recurrence': (c) => c.max_occurrences == null || isCount(c.max_occurrences),
 }
 
+// The fields each evaluated type has. Any other field is a rule nobody applies.
+const FIELDS = {
+  'payment.amount_range': ['currency', 'max', 'min'],
+  'payment.allowed_payees': ['allowed'],
+  'payment.allowed_payment_instruments': ['allowed'],
+  'payment.budget': ['currency', 'max'],
+  'payment.agent_recurrence': ['frequency', 'max_occurrences'],
+}
+
 // Key order is not a difference, everything else is.
 const canonical = (v) => JSON.stringify(v, (_, x) => (isObject(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x))
 const same = (a, b) => canonical(a) === canonical(b)
@@ -58,7 +67,7 @@ export function evaluateAllowedPaymentInstruments(constraint, payment) {
 export function evaluateBudget(constraint, payment, priorSpendCents) {
   if (payment.payment_amount.currency !== constraint.currency) return [`budget currency mismatch: expected ${constraint.currency}, got ${payment.payment_amount.currency}`]
   const totalSpend = priorSpendCents + payment.payment_amount.amount
-  const budgetMaxCents = Math.round(constraint.max * 100)
+  const budgetMaxCents = Math.floor(constraint.max * 100 + 1e-7) // never above what the mandate says
   if (totalSpend > budgetMaxCents) return [`cumulative spend ${totalSpend} exceeds budget limit ${budgetMaxCents} (prior spend: ${priorSpendCents})`]
   return []
 }
@@ -105,6 +114,10 @@ export function checkPaymentConstraints(openMandate, closedPayment, { priorSpend
     if (Object.hasOwn(READABLE, type) && !READABLE[type](c)) {
       gaps.push(`${type} cannot be read, so it was not evaluated`)
       continue
+    }
+    if (Object.hasOwn(FIELDS, type)) {
+      const unknown = Object.keys(c).filter((k) => k !== 'type' && !FIELDS[type].includes(k))
+      if (unknown.length) gaps.push(`${type} carries fields that are not evaluated: ${unknown.join(', ')}`)
     }
     switch (type) {
       case 'payment.amount_range':
