@@ -78,7 +78,9 @@ receipts and, for `payment.reference`, the checkout chains), for each payment:
    after the time the agent signed is a `FAIL`; after the processor's time only,
    `NOT_MEASURED`. A declined payment is a `PASS` whatever the
    mandate says, because nothing was paid. Not checked: a JSON key written twice
-   (the last one counts) and a preset payee beyond its `id`. Entries of an allow-list are the exception to the disclosure rule:
+   (the last one counts), a preset payee beyond its `id`, the expiry inside the
+   merchant's checkout JWT, and presented checkouts when the open payment mandate
+   carries no `payment.reference`. Entries of an allow-list are the exception to the disclosure rule:
    leaving one out only narrows what is allowed. Earlier versions could answer
    `PASS` in these cases, often without saying so, and checked neither expiry
    nor preset values other than the payee.

@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import { parseToken, delegatePayloadItems, verifyChain, verifyEs256 } from './sdjwt.mjs'
 import { b64urlEncode, hashAscii } from './b64url.mjs'
+import { KNOWN, unknownClaims } from './claims.mjs'
 
 // One `<open checkout>~~<closed checkout>~` chain. Throws unless every part of the link is verified. The merchant's
 // signature is checked only when the caller trusts a merchant key.
@@ -33,7 +34,8 @@ export function readCheckout(chainStr, trust) {
     nbfs: claim('nbf'),
     // The open mandate's iat says when it was made; the closed one must fall inside the open one's window.
     iats: [tokens[1].payload.iat, closed.iat].filter((v) => v !== undefined),
-    // A hidden property could be an expiry. A hidden list entry only narrows an allow-list.
+    unknown: [...unknownClaims(open, KNOWN.openCheckout), ...unknownClaims(closed, KNOWN.checkout), ...tokens.flatMap((t) => unknownClaims(t.payload, KNOWN.token))],
+    // A hidden property could be an expiry. Hidden list entries are not looked at: checkout constraints are not evaluated at all.
     hidden: withheld.some((p) => p.endsWith('.?')) || tokens.some((t) => '_sd' in t.payload),
   }
 }

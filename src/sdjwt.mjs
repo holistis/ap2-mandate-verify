@@ -103,6 +103,8 @@ export function resolveDisclosures(node, disclosures, sdAlg, consumed = null, wi
       consumed?.add(raw)
       const decoded = JSON.parse(b64urlDecodeToString(raw))
       if (!Array.isArray(decoded) || decoded.length !== 3) throw new Error('object-property disclosure must be a 3-element [salt, name, value] array')
+      // RFC 9901 forbids these names: a claim called _sd or ... would smuggle digests past the resolver.
+      if (decoded[1] === '_sd' || decoded[1] === '...') throw new Error(`disclosure uses the reserved claim name ${decoded[1]}`)
       if (Object.hasOwn(out, decoded[1])) throw new Error(`disclosure overwrites the signed claim ${decoded[1]}`)
       out[decoded[1]] = resolveDisclosures(decoded[2], disclosures, sdAlg, consumed, withheld, `${path}.${decoded[1]}`)
     }

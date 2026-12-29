@@ -3,6 +3,7 @@
 // each payment whether it conformed to the mandate's own constraints -- independently, the same
 // way agent-receipt-verify and sponsored-recommendation-vectors never trust a party's own claim
 // about itself. See README.md, "What this does not show", for the edges of that independence.
+import { KNOWN, unknownClaims } from './claims.mjs'
 import { createHash } from 'node:crypto'
 import { verifyChain, verifyEs256 } from './sdjwt.mjs'
 import { checkPaymentConstraints } from './constraints.mjs'
@@ -82,8 +83,16 @@ export function checkMandate({ exps, nbfs, withheld, hops, mandateIat, receiptIa
 
 const OPEN_MANDATE_CLAIMS = new Set(['vct', 'constraints', 'cnf', 'payee', 'payment_amount', 'payment_instrument', 'pisp', 'execution_date', 'risk_data', 'iat', 'exp', 'nbf'])
 
-function judgeMandate(facts, unknown, hopPayloads) {
+function judgeMandate(facts, unknown, hopPayloads, closedPayment) {
   const judged = checkMandate(facts)
+  // The payment item can state its own signing time. It has to fall inside the mandate's window as well.
+  if (closedPayment.iat !== undefined) {
+    const own = checkMandate({ ...facts, withheld: [], mandateIat: closedPayment.iat, receiptIat: undefined })
+    judged.violations.push(...own.violations.filter((x) => !judged.violations.includes(x)))
+    judged.gaps.push(...own.gaps.filter((x) => !judged.gaps.includes(x)))
+  }
+  const extra = [...new Set([...unknownClaims(closedPayment, KNOWN.payment), ...hopPayloads.flatMap((p) => unknownClaims(p, KNOWN.token))])]
+  if (extra.length) judged.gaps.push(`the signed payment carries claims this verifier does not know: ${extra.join(', ')}`)
   if (unknown.length) judged.gaps.push(`the open mandate carries claims this verifier does not know: ${unknown.join(', ')}`)
   // A claim hidden at the top of the signed token, such as an expiry, is never read from there.
   if (hopPayloads.some((p) => '_sd' in p)) judged.gaps.push('the signed token hides claims of its own, which are not evaluated')
@@ -103,7 +112,9 @@ function checkoutFor(checkouts, transactionId, { mandateIat, receiptIat }) {
   const found = checkouts.verified.filter((c) => c.checkoutHash === transactionId)
   const violations = new Set()
   const gaps = new Set()
-  for (const { exps, nbfs, iats, hidden } of found) {
+  for (const { exps, nbfs, iats, hidden, unknown } of found) {
+    if (unknown.length) gaps.add(`checkout: claims this verifier does not know: ${unknown.join(', ')}`)
+    if ((exps.length || nbfs.length) && !iats.length) gaps.add('checkout: no signed time says when the checkout was closed')
     // At the payment's times, and at the times the checkout mandates say they were signed themselves.
     for (const signedAt of [mandateIat, ...iats]) {
       const own = signedAt === mandateIat
@@ -194,7 +205,7 @@ function readPayment(chainStr, trust, state) {
     amountCents: executed ? (amountIsValid ? amount : null) : 0,
     mandateIat,
     receiptIat: receipt?.iat,
-    mandate: judgeMandate({ exps: claim('exp'), nbfs: claim('nbf'), withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }, unknown, hopPayloads),
+    mandate: judgeMandate({ exps: claim('exp'), nbfs: claim('nbf'), withheld, hops: items.length, mandateIat, receiptIat: receipt?.iat }, unknown, hopPayloads, closedPayment),
   }
 }
 

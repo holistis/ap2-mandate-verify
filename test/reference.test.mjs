@@ -43,7 +43,7 @@ const OPEN = openCheckout()
 const OTHER = openCheckout({ sku: 'television' })
 const CART = cart('cart-1')
 
-function judge({ checkouts, reference = hash(OPEN), transactionId = hash(CART), constraint = {}, using = trust, amount = 100, payHop = {}, mandate = {}, paidAt = NOW + 5 } = {}) {
+function judge({ checkouts, reference = hash(OPEN), transactionId = hash(CART), constraint = {}, using = trust, amount = 100, payHop = {}, item = {}, mandate = {}, paidAt = NOW + 5 } = {}) {
   const root = rootToken({
     vct: 'mandate.payment.open.1',
     constraints: [{ type: 'payment.amount_range', currency: 'USD', max: 200 }, { type: 'payment.reference', conditional_transaction_id: reference, ...constraint }],
@@ -52,7 +52,7 @@ function judge({ checkouts, reference = hash(OPEN), transactionId = hash(CART), 
     exp: NOW + 9000,
     ...mandate,
   }, user)
-  const paid = hop(root, { vct: 'mandate.payment.1', transaction_id: transactionId, payment_amount: { amount, currency: 'USD' } }, agent, payHop)
+  const paid = hop(root, { vct: 'mandate.payment.1', transaction_id: transactionId, payment_amount: { amount, currency: 'USD' }, ...item }, agent, payHop)
   const receipt = jwt({ typ: 'JWT' }, { reference: hash(paid.jwt), status: 'Success', iat: paidAt }, processor)
   const bundle = { chains: [paid.chain], receipts: [receipt] }
   if (checkouts !== undefined) bundle.checkouts = checkouts
@@ -135,4 +135,37 @@ test('times and hidden claims elsewhere in the chain are not skipped', () => {
   // An expiry hidden at the top of the closed hop, shown or not.
   const past = b64(['salt', 'exp', NOW - 4000])
   is('NOT_MEASURED', { checkouts: [GOOD], payHop: { _sd: [hash(past)] } }, /hides claims/)
+})
+
+const closedWith = (open, extraItem = {}, extraHop = {}) => hop(open, { vct: 'mandate.checkout.1', checkout_jwt: CART, checkout_hash: hash(CART), ...extraItem }, agent, extraHop).chain
+
+test('a checkout with no signed time cannot show it was made before the open one expired', () => {
+  const open = openCheckout({ exp: NOW - 1000 })
+  is('NOT_MEASURED', { checkouts: [closedWith(open, {}, { iat: undefined })], reference: hash(open), payHop: { iat: NOW - 2000 }, paidAt: NOW - 1999 }, /when the checkout was closed/)
+})
+
+test('the closed checkout item\'s own late time counts', () => {
+  const open = openCheckout({ exp: NOW + 100 })
+  is('FAIL', { checkouts: [closedWith(open, { iat: NOW + 5000 })], reference: hash(open) }, /checkout: mandate_expired/)
+})
+
+test('a checkout signed after expiry fails even when the payment was on time', () => {
+  const open = openCheckout({ exp: NOW + 100 })
+  is('FAIL', { checkouts: [closedWith(open, {}, { iat: NOW + 5000 })], reference: hash(open) }, /checkout: mandate_expired/)
+})
+
+test('a receipt signed after the checkout expired is never a PASS', () => {
+  const open = openCheckout({ exp: NOW + 100 })
+  is('NOT_MEASURED', { checkouts: [closedWith(open)], reference: hash(open), paidAt: NOW + 5000 }, /checkout: the processor receipt/)
+})
+
+test('an unknown claim anywhere in the payment or checkout keeps the verdict away from PASS', () => {
+  is('NOT_MEASURED', { checkouts: [GOOD], payHop: { max_total: 1 } }, /does not know: max_total/)
+  const open = openCheckout({ max_total: 1 })
+  is('NOT_MEASURED', { checkouts: [closedWith(open)], reference: hash(open) }, /does not know: max_total/)
+  is('NOT_MEASURED', { checkouts: [closedWith(OPEN, { max_total: 1 })] }, /does not know: max_total/)
+})
+
+test('the payment item\'s own signing time falls inside the mandate window too', () => {
+  is('FAIL', { item: { iat: NOW + 90000 } }, /mandate_expired/)
 })
