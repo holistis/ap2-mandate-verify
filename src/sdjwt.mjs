@@ -21,6 +21,8 @@ export function verifyEs256(compactJwt, jwk) {
   const [h, p, s] = parts
   const signedInput = `${h}.${p}`
   const signature = b64urlDecode(s)
+  // RFC 7515 4.1.11: a header marked critical that the reader does not implement makes the signature invalid. None are.
+  if (decodeJwtSegment(h, 'header').crit !== undefined) throw new Error('JWT header carries crit, and no critical extension is supported')
   const key = jwkToKeyObject(jwk)
   const ok = createVerify('sha256').update(signedInput).verify({ key, dsaEncoding: 'ieee-p1363' }, signature)
   if (!ok) throw new Error('ES256 signature verification failed')
@@ -93,6 +95,8 @@ export function resolveDisclosures(node, disclosures, sdAlg, consumed = null, wi
     const out = {}
     for (const [k, v] of Object.entries(node)) {
       if (k === '_sd') continue
+      // Assigning __proto__ would set a prototype and hide the value from every later check; a stray ... is a digest nobody reads.
+      if (k === '__proto__' || k === '...') throw new Error(`reserved claim name ${k}`)
       out[k] = resolveDisclosures(v, disclosures, sdAlg, consumed, withheld, `${path}.${k}`)
     }
     if (node._sd !== undefined && !Array.isArray(node._sd)) throw new Error('_sd must be a list of digests')
@@ -104,7 +108,9 @@ export function resolveDisclosures(node, disclosures, sdAlg, consumed = null, wi
       const decoded = JSON.parse(b64urlDecodeToString(raw))
       if (!Array.isArray(decoded) || decoded.length !== 3) throw new Error('object-property disclosure must be a 3-element [salt, name, value] array')
       // RFC 9901 forbids these names: a claim called _sd or ... would smuggle digests past the resolver.
-      if (decoded[1] === '_sd' || decoded[1] === '...') throw new Error(`disclosure uses the reserved claim name ${decoded[1]}`)
+      // A name that is not text, such as ["_sd"], would become that very key on assignment.
+      if (typeof decoded[1] !== 'string') throw new Error('disclosure claim name is not a string')
+      if (['_sd', '...', '__proto__'].includes(decoded[1])) throw new Error(`disclosure uses the reserved claim name ${decoded[1]}`)
       if (Object.hasOwn(out, decoded[1])) throw new Error(`disclosure overwrites the signed claim ${decoded[1]}`)
       out[decoded[1]] = resolveDisclosures(decoded[2], disclosures, sdAlg, consumed, withheld, `${path}.${decoded[1]}`)
     }
@@ -125,7 +131,8 @@ export function delegatePayloadItems(token, withheld = null) {
   const orphans = token.disclosures.filter((d) => !consumed.has(d))
   if (orphans.length) throw new Error(`token carries ${orphans.length} disclosure(s) not referenced by any digest in its signed payload`)
   const items = Array.isArray(resolvedPayload.delegate_payload) ? resolvedPayload.delegate_payload : []
-  return items.filter((x) => x !== null && typeof x === 'object' && !Array.isArray(x))
+  if (items.some((x) => x === null || typeof x !== 'object' || Array.isArray(x))) throw new Error('delegate_payload carries an item that is not an object, so it cannot be read')
+  return items
 }
 
 function computeSdHash(token) {

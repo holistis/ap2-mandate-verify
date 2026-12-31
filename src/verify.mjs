@@ -189,7 +189,7 @@ function readPayment(chainStr, trust, state) {
   const amountIsValid = Number.isSafeInteger(amount) && amount >= 0
   const hopPayloads = hopStrs.map((h) => JSON.parse(b64urlDecodeToString(h.split('~')[0].split('.')[1])))
   const claim = (name) => [...hopPayloads, ...items].map((p) => p?.[name]).filter((v) => v !== undefined)
-  const unknown = Object.keys(openMandate).filter((k) => !OPEN_MANDATE_CLAIMS.has(k))
+  const unknown = unknownClaims(openMandate, OPEN_MANDATE_CLAIMS)
   const mandateIat = signedTime(closedIssuerJwt)
 
   return {

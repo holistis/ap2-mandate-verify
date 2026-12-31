@@ -127,7 +127,7 @@ No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 111 cases, among them 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 138 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and
@@ -167,6 +167,10 @@ this project's own verification rules).
 
 ## What this does not show
 
+- **Not every signed byte is judged.** `pisp` and `risk_data` are free-form and
+  are not looked into. Extra JWT header fields (other than `crit`, which is
+  refused) and extra fields on a processor receipt are ignored. A checkout with
+  no signed time at all has no time window to test.
 - **Not an AP2 compliance certification.** This checks one open-source
   implementation's own rules against its own published fixtures. It is not
   endorsed by, or affiliated with, Google, the AP2 project, or the FIDO

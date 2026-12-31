@@ -36,7 +36,7 @@ export function readCheckout(chainStr, trust) {
     iats: [tokens[1].payload.iat, closed.iat].filter((v) => v !== undefined),
     unknown: [...unknownClaims(open, KNOWN.openCheckout), ...unknownClaims(closed, KNOWN.checkout), ...tokens.flatMap((t) => unknownClaims(t.payload, KNOWN.token))],
     // A hidden property could be an expiry. Hidden list entries are not looked at: checkout constraints are not evaluated at all.
-    hidden: withheld.some((p) => p.endsWith('.?')) || tokens.some((t) => '_sd' in t.payload),
+    hidden: withheld.some((p) => p.endsWith('.?') || p === '.delegate_payload[]') || tokens.some((t) => '_sd' in t.payload),
   }
 }
 
