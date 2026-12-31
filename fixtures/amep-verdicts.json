@@ -1,7 +1,7 @@
 {
  "format": "amep-ap2-verdicts-1",
  "verifier": "AMEP ap2 profile (packages/conformance/src/profiles/ap2.mjs) with @stafordtituss/amep from this repository",
- "note": "One entry per bundle. 'ap2_checks_failed' lists AP2 artifact checks that failed; 'payments' gives AMEP's result per payment, in order, evaluated payment by payment with verifier state carried (spec 10.7). Gaps name the missing record.",
+ "note": "One entry per bundle. 'ap2_checks_failed' lists AP2 artifact checks that failed; 'payments' gives AMEP's result per payment, in order, evaluated in the order of their signed times with verifier state carried (spec 10.7), payments signed at the same second together (v0.3.54). Gaps name the missing record.",
  "families": {
   "sdk": {
    "fixture": "packages/conformance/test/fixtures/ap2/sdk-bundles.json",
@@ -109,22 +109,32 @@
       {
        "payment": 1,
        "transaction_id": "txn-1",
-       "outcome": "preserved",
-       "invariant": "-",
+       "outcome": "unresolved",
+       "invariant": "I2",
        "blame": null,
-       "gaps": []
+       "gaps": [
+        {
+         "need": "ordering",
+         "ref": "i-2"
+        }
+       ]
       },
       {
        "payment": 2,
        "transaction_id": "txn-2",
-       "outcome": "violated",
+       "outcome": "unresolved",
        "invariant": "I2",
-       "blame": "agent",
-       "gaps": []
+       "blame": null,
+       "gaps": [
+        {
+         "need": "ordering",
+         "ref": "i-1"
+        }
+       ]
       }
      ],
      "verdict": {
-      "outcome": "violated",
+      "outcome": "unresolved",
       "invariant": "I2"
      }
     },

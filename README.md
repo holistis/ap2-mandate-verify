@@ -127,7 +127,7 @@ No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 104 cases, among them 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 111 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and
@@ -137,10 +137,10 @@ logic against brute force on 2000 random bundles.
 
 `npm run join` joins this verifier's own verdicts against AMEP's published
 column, on bundle name and payment index, the same way AER-1 and AMEP
-joined theirs: **25 payment rows, 16 agree, 9 diverge, 0 unjoinable.** Every
+joined theirs: **25 payment rows, 18 agree, 7 diverge, 0 unjoinable.** Every
 divergence has a named cause, not an unexplained gap:
 
-- **Three "redeemed twice" bundles (6 of the 9 rows):** AMEP records one
+- **Three "redeemed twice" bundles (6 of the 7 rows):** AMEP records one
   verdict for the whole mandate ("violated", because it was redeemed a
   second time); this project records one verdict per execution (first
   `PASS`, second `FAIL`). Same fact, a different reporting unit.
@@ -149,13 +149,13 @@ divergence has a named cause, not an unexplained gap:
   `signature` gap; this project calls it `FAIL` via
   `chain_verification_failed`. Same finding, different words for "the
   record itself cannot be trusted."
-- **`sdk-budget` (2 rows):** both mandates and both receipts carry the same
-  signed second, so this project reports both payments as `NOT_MEASURED`. The
-  pinned AMEP file predates
-  [stafordtituss/amep#272](https://github.com/stafordtituss/amep/pull/272) and
-  still takes them in file order. The gap was found by lifst-coder
-  ([amep#255](https://github.com/stafordtituss/amep/issues/255)); an earlier
-  version of this project had the same one.
+The two `sdk-budget` payments used to differ. Both mandates and both receipts
+carry the same signed second, and this project reports both as `NOT_MEASURED`.
+Since [stafordtituss/amep#272](https://github.com/stafordtituss/amep/pull/272)
+(pinned here at commit `e01b57af`) AMEP reads them as `unresolved` with the
+ordering named as missing, so the two rows now agree. The gap was found by
+lifst-coder ([amep#255](https://github.com/stafordtituss/amep/issues/255)); an
+earlier version of this project had the same one.
 
 ## Fixtures
 
