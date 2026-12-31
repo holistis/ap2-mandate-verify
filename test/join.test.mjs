@@ -19,7 +19,7 @@ test('join against AMEP: 25 payment rows, 18 agree, 7 diverge, 0 unjoinable', ()
   assert.equal(rows.filter((r) => r.agree === null).length, 0)
 })
 
-test('every divergence is one of the two known, named causes: redeemed-twice scope, or s8 vocabulary', () => {
+test('every divergence has a named cause: redeemed-twice scope or s8 vocabulary', () => {
   const diverging = rows.filter((r) => r.agree === false)
   for (const r of diverging) {
     const isRedeemedTwiceScope = r.bundle.includes('redeemed-twice')

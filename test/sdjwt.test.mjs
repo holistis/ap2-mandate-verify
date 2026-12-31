@@ -26,3 +26,13 @@ test('verifyChain: a wrong root key is rejected', () => {
 test('verifyChain: an empty chain string is refused, not silently accepted', () => {
   assert.throws(() => verifyChain('', sdk.trust.userJwk))
 })
+
+test('a disclosure may not use the reserved claim names', async () => {
+  const { resolveDisclosures } = await import('../src/sdjwt.mjs')
+  const { createHash } = await import('node:crypto')
+  for (const name of ['_sd', '...']) {
+    const d = Buffer.from(JSON.stringify(['s', name, []])).toString('base64url')
+    const digest = createHash('sha256').update(d, 'ascii').digest('base64url')
+    assert.throws(() => resolveDisclosures({ _sd: [digest] }, [d], null), /reserved claim name/)
+  }
+})
