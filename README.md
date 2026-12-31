@@ -127,7 +127,7 @@ No dependencies beyond Node's standard library and `node:crypto`.
 
 ## Result against the published fixtures
 
-`npm test` runs 138 cases, among them 19 known-answer bundles (8 from the AP2 SDK
+`npm test` runs 149 cases, among them 19 known-answer bundles (8 from the AP2 SDK
 itself, 11 synthetic edge cases, both from
 [stafordtituss/amep](https://github.com/stafordtituss/amep)'s pinned
 fixtures), 9 mutation cases, and unit tests for the constraint engine and

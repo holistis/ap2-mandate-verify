@@ -1,5 +1,4 @@
 // Ways a rule was once hidden from the verifier and still ended in PASS. Every chain is signed with keys made by this test.
-// is signed with keys made by this test.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
@@ -112,3 +111,19 @@ test('the same bundle without anything hidden is PASS', () => {
   const r = full()
   assert.equal(r.verdict, 'PASS', r.reasons.join(' | '))
 })
+
+// A known field name with an object in it.
+const NESTED = { max_total: 1 }
+show('payee.name holds a rule', () => full({ payItem: { payee: { id: 'm1', name: NESTED } } }))
+show('allowed entry name holds a rule', () => full({ cons: [{ type: 'payment.allowed_payees', allowed: [{ id: 'm1', name: NESTED }] }] }))
+show('instrument type holds a rule', () => full({ cons: [{ type: 'payment.allowed_payment_instruments', allowed: [{ id: 'i1', type: NESTED }] }] }))
+show('frequency holds a rule', () => full({ cons: [{ type: 'payment.agent_recurrence', frequency: NESTED }] }))
+show('payee is text', () => full({ payItem: { payee: 'max_total 1' } }))
+show('transaction_id holds a rule', () => full({ payItem: { transaction_id: NESTED } }))
+show('hidden entry under aud', () => full({ rootExtra: { aud: { allowed: [{ '...': hid }] } } }))
+for (const [name, value] of [['x5c', ['abc']], ['x5u', 'https://example.org/c'], ['x5t', 'abc'], ['x5t#S256', 'abc']]) {
+  test(`a key with ${name} stays PASS`, () => {
+    const r = full({ rootItem: { cnf: { jwk: { ...jwk(agent), [name]: value }, kid: 'k1' } } })
+    assert.equal(r.verdict, 'PASS', r.reasons.join(' | '))
+  })
+}

@@ -62,7 +62,7 @@ export function checkMandate({ exps, nbfs, withheld, hops, mandateIat, receiptIa
   const gaps = []
   if (hops > 2) gaps.push('the chain has a delegation between the open mandate and the payment, and its rules are not evaluated')
   // Only a whole entry of an allow-list may be left out. A field inside an entry, or a claim anywhere else, may not.
-  if (withheld.some((p) => !/\.allowed\[\]$/.test(p))) gaps.push('part of the open mandate was not disclosed, so a rule in it may not have been evaluated')
+  if (withheld.some((p) => !/\.constraints\[\]\.allowed\[\]$/.test(p))) gaps.push('part of the open mandate was not disclosed, so a rule in it may not have been evaluated')
   if ([mandateIat, receiptIat].some((t) => t !== undefined && !Number.isFinite(t))) gaps.push('a signed time is not a number')
   if (nbfs.some((n) => !Number.isFinite(n))) gaps.push('nbf is not a number')
   else if (nbfs.length) {

@@ -11,15 +11,24 @@ export const KNOWN = {
 // The same one level down, for the objects AP2 defines. pisp and risk_data are free-form and are not looked into.
 const PAYEE = ['id', 'name', 'website']
 const INSTRUMENT = ['id', 'type', 'description']
-const INSIDE = { payee: PAYEE, payment_instrument: INSTRUMENT, payment_amount: ['amount', 'currency'], cnf: ['jwk'] }
-const JWK = ['kty', 'crv', 'x', 'y', 'kid', 'alg', 'use', 'key_ops']
+const INSIDE = { payee: PAYEE, payment_instrument: INSTRUMENT, payment_amount: ['amount', 'currency'], cnf: ['jwk', 'kid'] }
+const JWK = ['kty', 'crv', 'x', 'y', 'kid', 'alg', 'use', 'key_ops', 'x5u', 'x5c', 'x5t', 'x5t#S256']
 const ALLOWED = { 'payment.allowed_payees': PAYEE, 'payment.allowed_payment_instruments': INSTRUMENT }
 
-const extra = (value, fields, path) =>
-  value !== null && typeof value === 'object' ? Object.keys(value).filter((k) => !fields.includes(k)).map((k) => `${path}.${k}`) : []
+// A known name does not make its value readable: an object where text belongs can carry a rule of its own.
+const OBJECTS = new Set([...Object.keys(INSIDE), 'constraints', 'pisp', 'risk_data', 'delegate_payload', '_sd', 'jwk'])
+const isPlain = (v) => v === null || typeof v !== 'object' || (Array.isArray(v) && v.every((e) => e === null || typeof e !== 'object'))
+const notPlain = (object, path) =>
+  Object.entries(object ?? {}).filter(([k, v]) => !OBJECTS.has(k) && !isPlain(v)).map(([k]) => `${path}${k} (not a plain value)`)
+
+const extra = (value, fields, path) => {
+  if (value === undefined || value === null) return []
+  if (typeof value !== 'object' || Array.isArray(value)) return [`${path} (not an object)`]
+  return [...Object.keys(value).filter((k) => !fields.includes(k)).map((k) => `${path}.${k}`), ...notPlain(value, `${path}.`)]
+}
 
 export function unknownClaims(claims, known) {
-  const found = Object.keys(claims ?? {}).filter((k) => !known.has(k))
+  const found = [...Object.keys(claims ?? {}).filter((k) => !known.has(k)), ...notPlain(claims, '')]
   for (const [name, fields] of Object.entries(INSIDE)) found.push(...extra(claims?.[name], fields, name))
   found.push(...extra(claims?.cnf?.jwk, JWK, 'cnf.jwk'))
   for (const c of Array.isArray(claims?.constraints) ? claims.constraints : []) {

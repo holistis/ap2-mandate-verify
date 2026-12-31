@@ -13,7 +13,7 @@ const READABLE = {
   'payment.allowed_payees': (c) => Array.isArray(c.allowed) && c.allowed.every(isObject),
   'payment.allowed_payment_instruments': (c) => Array.isArray(c.allowed) && c.allowed.every((a) => isObject(a) && isText(a.id)),
   'payment.budget': (c) => isText(c.currency) && Number.isFinite(c.max) && c.max >= 0,
-  'payment.agent_recurrence': (c) => c.max_occurrences == null || isCount(c.max_occurrences),
+  'payment.agent_recurrence': (c) => (c.max_occurrences == null || isCount(c.max_occurrences)) && (c.frequency == null || isText(c.frequency)),
   'payment.reference': (c) => isText(c.conditional_transaction_id),
 }
 
